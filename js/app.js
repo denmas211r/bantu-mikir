@@ -90,9 +90,12 @@ window.addEventListener('load', async () => { // pulihkan sesi saat halaman di-r
 });
 $('out').onclick = () => { sessionStorage.removeItem(SESS); location.reload(); };
 $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');
-const setSide = (c) => { $('app').classList.toggle('collapsed', c); const t = c ? 'Tampilkan menu' : 'Sembunyikan menu'; $('collapse').title = t; $('collapse').setAttribute('aria-label', t); };
+// di HP menu selalu penuh (laci geser); mode ringkas hanya untuk layar lebar
+const phone = matchMedia('(max-width: 860px)');
+const setSide = (c) => { $('app').classList.toggle('collapsed', c && !phone.matches); const t = c ? 'Tampilkan menu' : 'Sembunyikan menu'; $('collapse').title = t; $('collapse').setAttribute('aria-label', t); };
 $('collapse').onclick = () => { const c = !$('app').classList.contains('collapsed'); setSide(c); store.set('sideCollapsed', c); };
 setSide(!!store.get('sideCollapsed'));
+phone.addEventListener('change', () => setSide(!!store.get('sideCollapsed')));
 window.addEventListener('hashchange', () => S && route());
 
 // Pengaturan jadi ikon di bawah sidebar; 5 grup lain di menu utama
@@ -302,6 +305,19 @@ async function refreshData() {
   const h = Folder.supported() ? await Folder.loadHandle() : null;
   if (!h) { banner('Belum ada folder data. Pilih folder dulu di halaman Sumber Data.', 'warn'); location.hash = '#/data'; return; }
   if (await Folder.permission(h, true)) await loadFolder(h);
+}
+// Pilih banyak file sekaligus (HP / browser tanpa akses folder). Menambah atau mengganti per jenis dan client; tidak mengosongkan data lain.
+async function loadPicked(files) {
+  banner(`Membaca ${files.length} file…`); await tick();
+  const c = Folder.classify(files.map((f) => ({ name: f.name, file: f }))), done = [], bad = [];
+  const jobs = [];
+  ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (c[k] || []).forEach((f) => jobs.push([f, (x) => loadSAP(k, x)])));
+  if (c.mrp) jobs.push([c.mrp, loadMRP]); if (c.ds) jobs.push([c.ds, loadDS]);
+  for (const [f, fn] of jobs) { await tick(); try { await fn(f.file); done.push(f.name); } catch (e) { bad.push(f.name + ' (' + e.message + ')'); } }
+  const used = new Set(jobs.map(([f]) => f.file)), skip = files.filter((f) => !used.has(f)).map((f) => f.name);
+  try { if (done.length) { recompute(); route(); } } catch (e) { bad.push(e.message); }
+  banner(`${done.length} file dimuat.${bad.length ? ' Gagal: ' + esc(bad.join(', ')) + '.' : ''}${skip.length ? ' Dilewati (nama tidak dikenali atau ada yang lebih baru): ' + esc(skip.join(', ')) + '.' : ''} <button class="icon-btn" id="bx" aria-label="Tutup">${UI.I.x}</button>`, done.length && !bad.length ? 'ok' : 'warn');
+  $('bx').onclick = () => banner('');
 }
 async function loadFolder(h) {
   banner(`Membaca folder <b>${esc(h.name)}</b>…`); await tick(); S.folderName = h.name;

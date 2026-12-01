@@ -256,3 +256,14 @@ table.mxa td.tt { background: var(--mute-soft); } table.mxa td.pk { cursor: poin
 .chart svg { width: auto; height: auto; fill: revert; stroke: none; stroke-width: revert; flex: none; }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .kc { display: inline-block; font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); white-space: nowrap; }
+
+/* ---------- HP (harus paling bawah agar menang) ---------- */
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { min-width: 0; padding: 10px; gap: 8px; } .kpi::before { display: none; } .kpi > b { white-space: normal; overflow-wrap: anywhere; font-size: 19px; } .kpi > small { white-space: normal; }
+  .panel-h .right { flex-wrap: wrap; margin-left: 0; }
+  #collapse { display: none; } .sidebar { overflow-y: auto; height: 100dvh; }
+  .drawer, .drawer.wide { width: 100vw; } .drawer-body { padding: 18px 12px 32px; }
+  .t-wrap.simt table.t { min-width: 940px; }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; } /* iPhone memperbesar layar kalau di bawah 16px */
+}

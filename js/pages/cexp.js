@@ -59,12 +59,25 @@
         box.querySelector('#sKp').innerHTML = T.kpis([['Sisa nilai kontrak', esc(money(d.sisa, cur)), fmt(d.pctSisa * 100, 0) + '% dari nilai kontrak'], ['Nilai RO simulasi', esc(money(tot, cur)), per.length ? per.map((x) => x[0] + ' ' + money(x[1], cur)).join(' · ') : 'belum ada qty'], ['Sisa sesudah simulasi', esc(money(left, cur)), d.target ? fmt((left / d.target) * 100, 0) + '% dari nilai kontrak' : '', left < 0 ? 'k-low' : 'k-ok']]);
         box.querySelector('#sWarn').innerHTML = warn.map((w) => `<div class="sim-warn">${esc(w)}</div>`).join('');
       };
+      // Sheet 1 = baris yang tampil; sheet 2 = ringkasan kontrak (nilai simulasi selalu semua plant)
+      const xls = (list) => {
+        const rowsX = [['OA', 'Vendor', 'Item', 'Material', 'Deskripsi', 'UoM', 'Plant', 'Stok', 'Min', 'Max', 'To Order', 'OS PO/RO', 'Harga satuan', 'Mata uang', 'Qty RO', 'Nilai RO', 'Stok sesudah', 'Status sesudah']]
+          .concat(list.map((x) => [doc, d.vendor || '', x.it.item, x.it.material, x.it.desc, x.it.uom, x.p, x.stock, x.r.min2, x.r.max2, x.r.toOrder || 0, x.r.ospo || 0, x.it.price || 0, cur, qty(x), val(x), after(x), MP.POS[MP.pos(after(x), x.r) || ''][0]]));
+        const tot = rows.reduce((a, x) => a + val(x), 0);
+        const info = [['OA', doc], ['Vendor', d.vendor || ''], ['Mata uang', cur], ['Nilai kontrak', d.target], ['Sisa nilai kontrak', d.sisa], ['Nilai RO simulasi (semua plant)', tot], ['Nilai RO baris yang diexport', list.reduce((a, x) => a + val(x), 0)], ['Sisa sesudah simulasi', d.sisa - tot], ['Sisa hari', d.sisaHari], []]
+          .concat([['Plant', 'Nilai RO simulasi']], plants.map((p) => [p, rows.filter((x) => x.p === p).reduce((a, x) => a + val(x), 0)]), [[]],
+            [['Plant tampil', SIM.plant || 'Semua plant'], ['Hanya yang perlu order atau sudah diisi', SIM.need ? 'Ya' : 'Tidak'], ['Tanggal export', new Date().toLocaleString('id-ID')], ['Sumber', 'ME3N (kontrak, harga), MRP (Min/Max, To Order, OS PO/RO), stok MB52/MRP'], ['Asumsi', 'Stok sesudah = stok + OS PO/RO + Qty RO. Hitungan saja, bukan RO di SAP.']],
+            [...box.querySelectorAll('.sim-warn')].map((w) => ['Peringatan', w.textContent]));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rowsX), 'Simulasi RO'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), 'Ringkasan');
+        XLSX.writeFile(wb, 'Simulasi_RO_' + doc + '.xlsx');
+      };
       const rowCls = (x) => 'mx-' + (MP.pos(after(x), x.r) || 'none');
       const draw = () => {
         const shown = rows.filter((x) => (!SIM.plant || x.p === SIM.plant) && (!SIM.need || x.r.toOrder > 0 || qty(x) > 0));
-        box.innerHTML = `<div class="seg-bar"><span id="sSeg"></span><label class="chk"><input type="checkbox" id="sNeed"${SIM.need ? ' checked' : ''}> Hanya yang perlu order atau sudah diisi</label><button class="btn ghost small" id="sMrp" type="button">Isi sesuai MRP</button><button class="btn ghost small" id="sClr" type="button">Kosongkan</button></div>
+        box.innerHTML = `<div class="seg-bar"><span id="sSeg"></span><label class="chk"><input type="checkbox" id="sNeed"${SIM.need ? ' checked' : ''}> Hanya yang perlu order atau sudah diisi</label><button class="btn ghost small" id="sMrp" type="button">Isi sesuai MRP</button><button class="btn ghost small" id="sClr" type="button">Kosongkan</button><button class="btn ghost small" id="sXls" type="button">Unduh Excel</button></div>
           <div id="sKp"></div><div id="sWarn"></div>
-          <div class="t-wrap"><table class="t"><colgroup>${[2.8, 0.7, 0.8, 1, 0.8, 0.8, 1.1, 1, 1.2, 0.9].map((w) => `<col style="width:${w * 7.8}%">`).join('')}</colgroup>
+          <div class="t-wrap simt"><table class="t"><colgroup>${[2.8, 0.7, 0.8, 1, 0.8, 0.8, 1.1, 1, 1.2, 0.9].map((w) => `<col style="width:${w * 7.8}%">`).join('')}</colgroup>
           <thead><tr><th>Material</th><th>Plant</th><th class="r">Stok</th><th class="r">Min – Max</th><th class="r">To Order</th><th class="r">OS PO/RO</th><th class="r">Harga satuan</th><th class="r">Qty RO</th><th class="r">Nilai RO</th><th class="r">Stok sesudah</th></tr></thead>
           <tbody>${shown.length ? shown.map((x, n) => `<tr data-n="${n}"><td>${T.two(x.it.desc || x.it.material, x.it.material + ' · ' + (x.it.uom || ''))}</td><td>${esc(x.p)}</td><td class="r mx-${MP.pos(x.stock, x.r) || 'none'}">${fmt(x.stock)}</td><td class="r ref">${fmt(x.r.min2)} – ${fmt(x.r.max2)}</td><td class="r b">${x.r.toOrder > 0 ? fmt(x.r.toOrder) : ''}</td><td class="r">${x.r.ospo ? fmt(x.r.ospo) : ''}</td><td class="r">${x.it.price ? esc(money(x.it.price, cur)) : ''}</td>
             <td class="r"><input class="sq" type="number" min="0" step="any" value="${qty(x) || ''}" placeholder="0" aria-label="Qty RO ${esc(x.it.material)} ${esc(x.p)}"></td><td class="r" data-v>${val(x) ? esc(money(val(x), cur)) : ''}</td><td class="r ${rowCls(x)}" data-a>${fmt(after(x))}</td></tr>`).join('') : '<tr><td class="empty" colspan="10">Tidak ada material kontrak ini yang dipantau MRP di plant terpilih.</td></tr>'}</tbody></table></div>
@@ -73,6 +86,7 @@
         box.querySelector('#sNeed').onchange = (e) => { SIM.need = e.target.checked; store.set('simRO2', all); draw(); };
         box.querySelector('#sMrp').onclick = () => { SIM.q = {}; store.set('simRO2', all); draw(); };
         box.querySelector('#sClr').onclick = () => { rows.forEach((x) => (SIM.q[x.k] = 0)); store.set('simRO2', all); draw(); };
+        box.querySelector('#sXls').onclick = () => xls(shown);
         box.querySelectorAll('input.sq').forEach((inp) => (inp.oninput = () => {
           const tr = inp.closest('tr'), x = shown[+tr.dataset.n]; SIM.q[x.k] = Math.max(0, parseFloat(inp.value) || 0); store.set('simRO2', all);
           tr.querySelector('[data-v]').textContent = val(x) ? money(val(x), cur) : ''; const a = tr.querySelector('[data-a]'); a.textContent = fmt(after(x)); a.className = 'r ' + rowCls(x); paint();
