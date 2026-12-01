@@ -86,7 +86,18 @@
       <dl class="md-kv">${rows.map(([t, v, n]) => `<div><dt>${t}${n ? `<small>${esc(n)}</small>` : ''}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`;
   }
 
+  // catatan migrasi di kepala pop-up: kode lama yang sudah digabung, konversinya, dan kode tersambung yang belum digabung
+  function kimapNote(mat) {
+    if (!S.kimap) return '';
+    const g = S.kimapGabung && S.kimapGabung.get(mat), linked = [...(KM.codes(S, mat) || [])].filter((c) => !(g && g.lama.has(c)));
+    const why = (c) => { const r = S.kimap.peta.filter((x) => (x.lama === c && x.baru === mat) || (x.lama === mat && x.baru === c)); if (!r.length) return ''; if (r.some((x) => !x.pakai)) return 'perlu diperiksa'; if (r.some((x) => x.ul !== x.ub && x.f == null)) return 'beda UoM, faktor belum diisi'; return 'plant atau satuan tidak cocok, atau datanya belum dimuat'; };
+    return (g ? `<div class="km-note"><span>Termasuk data kode lama <b>${esc([...g.lama].join(', '))}</b></span>${g.konversi ? `<span class="uom-flag">⇄ dikonversi: 1 ${esc(g.konversi.ul)} = ${g.konversi.f} ${esc(g.konversi.ub)}</span>` : ''}</div>` : '')
+      + (linked.length ? `<div class="km-note muted"><span>Tersambung tetapi tidak digabung:</span>${linked.slice(0, 8).map((c) => `<a href="#" data-km="${esc(c)}">${esc(c)}</a>${why(c) ? ` <small>(${why(c)})</small>` : ''}`).join(' ')}</div>` : '');
+  }
+
   MP.detail = function (mat, plant, opt = {}) {
+    // kode lama yang sudah digabung dibuka sebagai kode barunya
+    if (S.kimapGabung && !window.matIndex().map.has(mat)) for (const [baru, g] of S.kimapGabung) if (g.lama.has(mat)) { mat = baru; break; }
     const X = idx(), o = window.matIndex().map.get(mat) || null;
     const its0 = X.it.get(mat) || [], mrs0 = X.mr.get(mat) || [], pos0 = X.po.get(mat) || [], rss0 = X.rs.get(mat) || [];
     const kts0 = S.me3n ? S.me3n.items.filter((i) => i.material === mat) : [], mv0 = mvOf(mat);
@@ -106,16 +117,19 @@
       const cover = amu > 0 ? stock / amu : null, value = sum(its, (i) => toIDRv(i.value, stockCur(i.plant))), kt = o && o.contract;
       const tabN = { stok: its.length, mrp: mrs.length, po: pos.length, rsv: rss.length, kon: kts.length, trx: mv.length };
       body.innerHTML = `<div class="md-head"><h2>${esc((o && o.desc) || ref.desc || mat)}</h2><div class="meta"><span class="mono">${esc(mat)}</span><span>${esc(uom)}</span>${o && o.mg ? `<span>MG ${esc(o.mg.mg)} ${esc(o.mg.mgName)}</span>` : ''}${o && o.aging ? agingPill(o.aging) : ''}${o && o.status ? pill(o.status, STAT_PILL[o.status] || 'mute') : ''}</div></div>
-        <div class="md-bar"><span id="mdP"></span></div>
+        ${kimapNote(mat)}<div class="md-bar"><span id="mdP"></span></div>
         ${mdHead({ stock, uom, posK, mon, ss, mn, mx, toOrder, amu, cover, value, kt, stockSub: [other ? 'Val. type lain ' + fmt(other) : '', transit ? 'In transit ' + fmt(transit) : ''].filter(Boolean).join(' · '), ospo: sum(pos, (l) => l.openQty), nPo: pos.length, rsv: sum(rss, (l) => l.diff), nRsv: rss.length })}
         <div class="tabs" id="mdTabs" role="tablist">${TABS_D.map(([k, t]) => `<button class="tab ${k === F.tab ? 'on' : ''}" role="tab" aria-selected="${k === F.tab}" data-t="${k}">${t}${tabN[k] != null ? `<span class="n">${fmt(tabN[k], 0)}</span>` : ''}</button>`).join('')}</div>
         <div id="mdBody"></div>`;
       UI.seg(body.querySelector('#mdP'), [['', 'Semua plant']].concat(plantsAll.map((p) => [p, plantLabel(p)])), F.plant, (v) => { F.plant = v; F.calc = ''; render(); });
+      body.querySelectorAll('[data-km]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); MP.detail(a.dataset.km); }));
       body.querySelectorAll('#mdTabs .tab').forEach((b) => (b.onclick = () => { F.tab = b.dataset.t; render(); }));
       const box = body.querySelector('#mdBody');
       const tbl = (spec, list, name, extra = {}) => { if (!list.length) { box.innerHTML = '<p class="muted pad">Tidak ada data.</p>'; return; }
+        // asal kode ditampilkan kalau ada baris yang berasal dari KIMAP lama; angka hasil konversi disorot
+        if (list.some((r) => r.kodeLama || r.asal)) { spec = spec.concat([['Kode asal', (r) => (r.asal ? r.asal.map((a) => `${a.code}: ${fmt(a.qty)}${a.konversi ? ' (dikonversi dari ' + a.konversi.ul + ')' : ''}`).join(' + ') : r.kodeLama ? r.kodeLama + (r.konversi ? ' (dikonversi dari ' + r.konversi.ul + ')' : '') : '')]]); extra = Object.assign({}, extra, { cls: Object.assign({ 'Kode asal': (v, r) => (r.konversi || (r.asal && r.asal.some((a) => a.konversi)) ? 'uom-beda' : '') }, extra.cls) }); }
         const cols = spec.map(([label, get]) => { const v = list.map(get).find((x) => x != null && x !== ''), f = extra.cls && extra.cls[label];
-          return { label, get, type: v instanceof Date ? 'date' : typeof v === 'number' ? 'num' : 'text', w: /Deskripsi|Vendor|Keterangan|Teks|Penerima|Lokasi/.test(label) ? 2 : 1, cls: f ? (r) => f(get(r), r) : undefined }; });
+          return { label, get, type: v instanceof Date ? 'date' : typeof v === 'number' ? 'num' : 'text', w: /Kode asal/.test(label) ? 2.4 : /Deskripsi|Vendor|Keterangan|Teks|Penerima|Lokasi/.test(label) ? 2 : 1, cls: f ? (r) => f(get(r), r) : undefined }; });
         T.table(box, { cols, rows: list, name: mat + '_' + name, pageSize: extra.pageSize || 10, onRow: extra.onRow }); };
       const t = F.tab;
       if (t === 'stok') tbl([['Plant', (i) => i.plant], ['Zona', (i) => zonaOf(i.plant)], ['Unrestricted', (i) => nrm(i)], ['Val. type lain', (i) => i.soh - nrm(i) || null], ['In transit', (i) => i.transit || null], ['Nilai', (i) => i.value], ['Mata uang', (i) => stockCur(i.plant)],
@@ -233,7 +247,7 @@
       const paint = () => {
         const total = Math.ceil(list.length / SIZE); page = Math.max(0, Math.min(page, total - 1));
         $('tb').innerHTML = `<div class="t-wrap tl-wrap"><table class="t tl" style="min-width:${300 + (months + 1) * (detail ? 92 : 70)}px"><colgroup><col style="width:280px">${'<col>'.repeat(months + 1)}</colgroup><thead><tr><th>Material</th><th class="r">Hari ini</th>${list[0].t.cells.map((c) => `<th class="r" title="${esc(dstr(c.to))}">${label(c.to)}</th>`).join('')}</tr></thead>
-          <tbody>${list.slice(page * SIZE, (page + 1) * SIZE).map((x, i) => `<tr class="click" data-i="${page * SIZE + i}" tabindex="0"><td title="${esc(x.desc)}"><span class="two"><b>${esc(x.desc || x.m)}</b><small>${esc(x.p + ' · ' + x.m)}${x.t.late ? ' · PO terlambat ' + fmt(x.t.late) : ''}</small></span></td><td class="r b ${x.t.now ? 'mx-' + x.t.now : ''}">${fmt(x.stock, 0)}</td>${x.t.cells.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
+          <tbody>${list.slice(page * SIZE, (page + 1) * SIZE).map((x, i) => `<tr class="click" data-i="${page * SIZE + i}" tabindex="0"><td title="${esc(x.desc)}"><span class="two"><b>${esc(x.desc || x.m)}</b><small>${esc(x.p + ' · ' + x.m)}${x.t.late ? ' · PO terlambat ' + fmt(x.t.late) : ''}</small>${T.flag(x.m)}</span></td><td class="r b ${x.t.now ? 'mx-' + x.t.now : ''}">${fmt(x.stock, 0)}</td>${x.t.cells.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
           <div class="t-foot"><span>${fmt(page * SIZE + 1, 0)}–${fmt(Math.min(list.length, (page + 1) * SIZE), 0)} dari ${fmt(list.length, 0)}</span>${T.pager(page, total)}<button type="button" class="btn ghost small" id="mcXls">Unduh Excel</button></div>
           <p class="muted small">Angka = perkiraan stok di akhir tiap periode bulanan dari hari ini: stok sebelumnya - AMU + PO/RO datang (+). PO/RO terlambat tidak dihitung. Urutan: yang paling cepat kurang di atas.${detail ? ' Resv = reservasi dibutuhkan, tidak dikurangkan dari stok. Kontrak habis = OA aktif terakhir material itu berakhir.' : ''}${S.me2n ? '' : ' File ME2N belum dimuat, jadi PO/RO datang dihitung nol.'}</p>`;
         $('tb').querySelectorAll('tr[data-i]').forEach((tr) => { const open1 = () => { const x = list[+tr.dataset.i]; MP.detail(x.m, x.p, { tab: 'proj' }); }; tr.onclick = open1; tr.onkeydown = (e) => e.key === 'Enter' && open1(); });

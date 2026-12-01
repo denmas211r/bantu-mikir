@@ -32,7 +32,7 @@ const MENU = [
   ]],
   ['Performance & Reporting', [['gudang', 'Analisis Warehouse', 'gauge']]], // Deadstock & BAU masih disembunyikan (optim.js)
   ['Governance', [['aturan', 'Dokumen Aturan', 'book']]],
-  ['Data', [['data', 'Sumber Data', 'db'], ['padanan', 'Padanan KIMAP', 'list']]],
+  ['Data', [['data', 'Sumber Data', 'db'], ['padanan', 'Padanan KIMAP', 'list'], ['migrasi', 'Migrasi KIMAP', 'list']]],
   ['Bantuan', [['pengaturan', 'Pengaturan', 'gear']]],
 ];
 // route lama (bookmark) -> route pengganti; opsi tab diset lewat fungsi
@@ -134,6 +134,7 @@ function route() {
 // ---------- Hitung ulang semua (MB52 + MRP + pengaturan) ----------
 // MRP per WK: PEP dari file MRP; PHE dihitung dari MB52 + MB51 client 180 (sementara, sampai file MRP PHE dibuat)
 function recompute() {
+  KM.apply(S); // KIMAP lama -> baru, sebelum semua hitungan (aman diulang)
   S.ver = (S.ver || 0) + 1;
   // stok MRP = unrestricted ZNORMAL (valuation type lain dan in transit tidak dihitung)
   const stockMap = S.mb52 ? new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i.sohNormal != null ? i.sohNormal : i.soh])) : null;
@@ -280,7 +281,7 @@ async function loadSAP(k, file) {
   const wk = wkOfFile(file.name);
   S.raw[k] = S.raw[k] || {};
   if (k === 'mb51') { // MB51 boleh banyak file per client (upload berkala): digabung, baris dobel dibuang
-    const F = (S.mb51Files = S.mb51Files || {}); F[wk] = F[wk] || new Map(); F[wk].set(file.name, (await parseFile('mb51', file, PARSE.mb51)).moves);
+    const F = (S.mb51Files = S.mb51Files || {}); F[wk] = F[wk] || new Map(); F[wk].forEach((a) => a.forEach((m) => KM.remap(m, null, {}))); /* kode asli dulu, supaya baris dobel tetap terbaca */ F[wk].set(file.name, (await parseFile('mb51', file, PARSE.mb51)).moves);
     S.raw.mb51[wk] = Trace.mergeMB51([...F[wk].values()]);
   } else S.raw[k][wk] = await parseFile(k, file, PARSE[k]);
   S[k] = MERGE[k](byWK(S.raw[k]));
@@ -292,6 +293,7 @@ async function loadSAP(k, file) {
   if (k === 'mb52') { S.plantWK = new Map(); S.mb52.items.forEach((i) => S.plantWK.set(i.plant, i.wk)); }
 }
 const loadMB52 = (f) => loadSAP('mb52', f), loadME3N = (f) => loadSAP('me3n', f), loadME2N = (f) => loadSAP('me2n', f), loadMB51 = (f) => loadSAP('mb51', f), loadMB25 = (f) => loadSAP('mb25', f);
+async function loadPeta(file) { S.kimap = KM.build(await parseFile('peta', file, (b) => KM.parse(XLSX, b))); srcMark('peta', file, 'PEP'); }
 async function loadDS(file) { S.ds = await parseFile('ds', file, (b) => DS.parseDS(XLSX, b)); S.ver = (S.ver || 0) + 1; srcMark('ds', file); }
 async function loadMRP(file) { S.mrpWB = await parseFile('mrp', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
 function srcMark(k, file, wk = '') { S.src[k] = S.src[k] || {}; const key = k === 'mb51' ? wk + '|' + file.name : wk || '-'; S.src[k][key] = { name: file.name, at: new Date(), wk }; }
@@ -331,6 +333,7 @@ async function loadPicked(picked) {
   }
   const c = Folder.classify(files.map((f) => ({ name: f.name, file: f })));
   const jobs = [];
+  if (c.peta) jobs.push([c.peta, loadPeta]);
   ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (c[k] || []).forEach((f) => jobs.push([f, (x) => loadSAP(k, x)])));
   if (c.mrp) jobs.push([c.mrp, loadMRP]); if (c.ds) jobs.push([c.ds, loadDS]);
   for (const [f, fn] of jobs) { await tick(); try { await fn(f.file); done.push(f.name); } catch (e) { bad.push(f.name + ' (' + e.message + ')'); } }
@@ -344,9 +347,10 @@ async function loadFolder(h) {
   const log = []; loadStat.hit = loadStat.read = 0; Cache.resetUsed(); const t0 = performance.now();
   try {
     const c = Folder.classify(await Folder.listExcel(h));
-    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
+    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; S.kimap = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
     for (const k of ['mb52', 'me3n', 'me2n', 'mb51', 'mb25']) for (const f of c[k] || []) { await tick(); await loadSAP(k, f.file); log.push(f.name); }
     if (c.mrp) { await tick(); await loadMRP(c.mrp.file); log.push(c.mrp.name); }
+    if (c.peta) { await tick(); try { await loadPeta(c.peta.file); log.push(c.peta.name); } catch (e) { log.push('Gagal: ' + c.peta.name + ' (' + e.message + ')'); } }
     if (c.ds) { await tick(); try { await loadDS(c.ds.file); log.push(c.ds.name); } catch (e) { log.push('Gagal: ' + c.ds.name + ' (' + e.message + ')'); } }
     if (c.regulasi) { S.regulasi = { name: c.regulasi.name, text: await c.regulasi.file.text() }; log.push(c.regulasi.name); }
     recompute(); route();
@@ -361,7 +365,7 @@ async function loadFolder(h) {
 const expand = (q) => q.toLowerCase().split(/\s+/).filter(Boolean).map((x) => S.data.synonyms.find((s) => s.includes(x)) || [x]);
 const hit = (text, groups) => groups.every((g) => g.some((t) => text.toLowerCase().includes(t)));
 let timer; const debounce = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 200); };
-const SRC_LABEL = { ds: 'DS', mb52: 'MB52', mrp: 'MRP', me3n: 'ME3N', me2n: 'ME2N', mb51: 'MB51', mb25: 'MB25' };
+const SRC_LABEL = { ds: 'DS', mb52: 'MB52', mrp: 'MRP', me3n: 'ME3N', me2n: 'ME2N', mb51: 'MB51', mb25: 'MB25', peta: 'Peta KIMAP' };
 const srcFiles = (k) => (S.src[k] ? Object.values(S.src[k]) : []);
 // teks panjang diringkas: kalimat pertama tampil, teks lengkap di ikon ⓘ (tooltip)
 const infoI = (full) => `<span class="info-i" tabindex="0" title="${esc(UI.strip(full))}" aria-label="${esc(UI.strip(full))}">ⓘ</span>`;

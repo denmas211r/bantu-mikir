@@ -12,7 +12,12 @@
   // ---------- warna status (satu kamus untuk seluruh web) ----------
   // low = merah (segera), warn = kuning (perhatian), ok = hijau (aman), info = biru (di atas batas / berjalan), mute = abu-abu (netral)
   T.pill = (text, cls) => (text ? `<span class="pill ${cls || 'mute'}">${esc(text)}</span>` : '');
-  T.two = (main, sub) => `<span class="two"><b>${esc(main)}</b><small>${esc(sub)}</small></span>`; // sel dua baris: nama + kode
+  T.two = (main, sub) => `<span class="two"><b>${esc(main)}</b><small>${esc(sub)}</small>${T.flag(sub)}</span>`; // sel dua baris: nama + kode
+
+  // tanda "angka sudah dikonversi": muncul pada material yang digabung dari kode lama dengan satuan berbeda
+  T.flag = (text) => { if (typeof S === 'undefined' || !S.kimapGabung || !S.kimapGabung.size) return '';
+    for (const c of String(text).match(/\b[A-Z0-9]{10,12}\b/g) || []) { const g = S.kimapGabung.get(c); if (g && g.konversi) return `<i class="uom-flag" title="${esc('Digabung dari ' + [...g.lama].join(', ') + '. Konversi: 1 ' + g.konversi.ul + ' = ' + g.konversi.f + ' ' + g.konversi.ub)}">⇄ ${esc(g.konversi.ul)}→${esc(g.konversi.ub)}</i>`; }
+    return ''; };
 
   // ---------- kartu ringkas ----------
   // tiles: [[label, nilai (html), keterangan, kelas k-low|k-min|k-ok|k-max, nilaiFilter?]]
@@ -68,7 +73,7 @@
   };
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   T.inRange = (d, st) => { if (!st.from && !st.to) return true; if (!(d instanceof Date) || isNaN(d)) return false; const s = ymd(d); return (!st.from || s >= st.from) && (!st.to || s <= st.to); };
-  T.match = (text, q) => !q || hit(text, expand(q)); // cari dengan sinonim (laker = bearing)
+  T.match = (text, q) => !q || hit(text + (typeof S !== 'undefined' && root.KM ? KM.extra(S, text) : ''), expand(q)); // kode lama menemukan kode baru dan sebaliknya; // cari dengan sinonim (laker = bearing)
 
   // ---------- tabel ----------
   // pagination bernomor (halaman dihitung dari 0). Paling banyak 7 kotak: 1 … 4 5 6 … 20

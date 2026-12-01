@@ -42,8 +42,8 @@
   };
   KX.contract = function (doc, tab, plant) {
     const d = S.me3n && S.me3n.docs.get(doc); if (!d) return;
-    const its = S.me3n.items.filter((i) => i.doc === doc), calls = S.me2n ? S.me2n.lines.filter((l) => l.oa === doc && !l.deleted).sort((a, b) => (b.docDate || 0) - (a.docDate || 0)) : null, s = K_ST[kSt(d)];
-    const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || 'OA ' + doc)}</h2><div class="meta"><span class="mono">OA ${esc(doc)}</span>${d.pic ? `<span>${esc(d.pic)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
+    const its = S.me3n.items.filter((i) => i.doc === doc), oaPrev = (S.kimap && S.kimap.oaOld.get(doc)) || [], oaNext = S.kimap && S.kimap.oaNew.get(doc), calls = S.me2n ? S.me2n.lines.filter((l) => (l.oa === doc || oaPrev.includes(l.oa)) && !l.deleted).sort((a, b) => (b.docDate || 0) - (a.docDate || 0)) : null, s = K_ST[kSt(d)];
+    const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || 'OA ' + doc)}</h2><div class="meta"><span class="mono">OA ${esc(doc)}</span>${oaPrev.length ? `<span class="uom-flag">menggantikan OA ${esc(oaPrev.join(', '))}</span>` : ''}${oaNext ? `<span class="uom-flag">diganti OA ${esc(oaNext)}</span>` : ''}${d.pic ? `<span>${esc(d.pic)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
       ${T.kpis([['Nilai kontrak', esc(money(d.target, d.currency)), dstr(d.start) + ' s.d. ' + dstr(d.end)], ['Terpakai', esc(money(d.released, d.currency)), fmt((1 - d.pctSisa) * 100, 0) + '%'], ['Sisa nilai', esc(money(d.sisa, d.currency)), fmt(d.pctSisa * 100, 0) + '%', d.pctSisa < 0.2 ? 'k-min' : ''], ['Sisa hari', d.sisaHari != null ? fmt(d.sisaHari, 0) : '–', 'sampai berakhir', d.sisaHari != null && d.sisaHari <= 90 ? 'k-low' : '']])}
       <div class="seg-bar"><span id="kdSeg"></span></div><div id="kdBody"></div>`, { wide: true, label: 'Kontrak ' + doc });
     // ---------- Simulasi Call RO: isi qty RO per material x plant, lihat sisa nilai kontrak dan stok sesudahnya ----------

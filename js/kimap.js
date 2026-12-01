@@ -1,0 +1,168 @@
+// ============ Migrasi KIMAP lama -> baru ============
+// Peta dibaca dari file lokal "Peta KIMAP ...xlsx" di folder data. Data peta TIDAK disimpan di repo ini.
+// Aturan (keputusan Digi): pasangan mengikuti plant; yang berstatus PERIKSA tidak digabung.
+// Beda UoM digabung hanya kalau ada faktor (1 satuan lama = faktor x satuan baru) dan diberi tanda; tanpa faktor tetap di kode lama.
+(function (root) {
+  const KM = {};
+  const T0 = (v) => (v == null ? '' : String(v).trim());
+  const up = (v) => T0(v).toUpperCase();
+
+  KM.parse = (XLSX, buf) => {
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    const rows = (name, must) => {
+      if (!wb.Sheets[name]) return null;
+      const a = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null }), hi = a.findIndex((r) => r && must.every((m) => r.map(T0).includes(m)));
+      if (hi < 0) throw new Error(`Kolom ${must.join(', ')} tidak ditemukan di sheet "${name}".`);
+      const H = a[hi].map(T0);
+      return a.slice(hi + 1).filter((r) => r && r.some((v) => T0(v))).map((r) => Object.fromEntries(H.map((h, i) => [h, r[i]])));
+    };
+    const peta = rows('Peta KIMAP', ['KIMAP Lama', 'KIMAP Baru', 'Status']);
+    if (!peta) throw new Error('Sheet "Peta KIMAP" tidak ditemukan.');
+    const num = (v) => { const x = Number(T0(v).replace(',', '.')); return T0(v) !== '' && isFinite(x) && x > 0 ? x : null; };
+    return {
+      peta: peta.map((r) => ({ lama: up(r['KIMAP Lama']), baru: up(r['KIMAP Baru']), plant: up(r.Plant), ul: up(r['UoM Lama']), ub: up(r['UoM Baru']), faktor: num(r.Faktor), pakai: up(r.Status) === 'PAKAI', alasan: T0(r.Alasan), sumber: T0(r.Sumber), desk: T0(r['Deskripsi Lama']) })).filter((r) => r.lama && r.baru),
+      faktor: (rows('Faktor UoM', ['UoM Lama', 'UoM Baru']) || []).map((r) => [up(r['UoM Lama']) + '>' + up(r['UoM Baru']), num(r.Faktor)]).filter((x) => x[1]),
+      tidak: (rows('Tidak Migrasi', ['KIMAP']) || []).map((r) => ({ code: up(r.KIMAP), plant: up(r.Plant), alasan: T0(r.Alasan), desk: T0(r.Deskripsi) })),
+      oa: (rows('Peta OA', ['OA Lama', 'OA Baru']) || []).map((r) => [T0(r['OA Lama']), T0(r['OA Baru'])]).filter((x) => x[0] && x[1]),
+    };
+  };
+
+  KM.build = (parsed) => {
+    const fk = new Map(parsed.faktor), by = new Map(), alias = new Map();
+    const link = (a, b) => (alias.get(a) || alias.set(a, new Set()).get(a)).add(b);
+    const peta = parsed.peta.map((r) => Object.assign({}, r, { f: r.faktor || fk.get(r.ul + '>' + r.ub) || (r.ul === r.ub ? 1 : null) }));
+    peta.forEach((r) => { by.set(r.lama + '|' + r.plant, (by.get(r.lama + '|' + r.plant) || []).concat(r)); link(r.lama, r.baru); link(r.baru, r.lama); });
+    const oaNew = new Map(parsed.oa), oaOld = new Map(); parsed.oa.forEach(([a, b]) => (oaOld.get(b) || oaOld.set(b, []).get(b)).push(a));
+    return { peta, by, alias, tidak: parsed.tidak, oaNew, oaOld };
+  };
+
+  // Pasangan yang boleh dipakai untuk satu kode di satu plant (plant '' = baris yang berlaku umum). Ganda atau PERIKSA = null.
+  KM.find = (M, code, plant) => {
+    const a = M.by.get(code + '|' + (plant || '')) || M.by.get(code + '|');
+    return a && a.length === 1 && a[0].pakai ? a[0] : null;
+  };
+  // Faktor untuk satu catatan: satuan catatan boleh sama dengan UoM lama (pakai faktor) atau sudah UoM baru (faktor 1). null = jangan digabung.
+  KM.factorFor = (e, uom, uomBaruData) => {
+    const u = up(uom);
+    if (!e.ul && !e.ub) return !u || !uomBaruData || u === uomBaruData ? 1 : null;
+    if (u && u === e.ub) return 1;
+    if (!u || u === e.ul) return e.f;
+    return null;
+  };
+
+  // Ubah satu catatan di tempat; nilai asli disimpan supaya bisa dikembalikan (peta diganti atau hitung ulang).
+  KM.remap = (rec, M, spec, uomBaru) => {
+    if (rec._asli) { Object.assign(rec, rec._asli); delete rec._asli; delete rec.kodeLama; delete rec.konversi; }
+    if (!M || !rec.material) return rec;
+    const e = KM.find(M, up(rec.material), spec.noPlant ? '' : up(rec.plant));
+    if (!e) return rec;
+    const f = KM.factorFor(e, rec[spec.uom || 'uom'], uomBaru && uomBaru.get(e.baru));
+    if (f == null) return rec;
+    const keys = ['material', spec.uom || 'uom'].concat(spec.qty || [], spec.arr || [], spec.price || []).filter((k) => k in rec);
+    rec._asli = Object.fromEntries(keys.map((k) => [k, rec[k]]));
+    rec.kodeLama = rec.material; rec.material = e.baru;
+    if (e.ub && rec[spec.uom || 'uom']) rec[spec.uom || 'uom'] = e.ub;
+    const beda = e.ul && e.ub && e.ul !== e.ub && up(rec._asli[spec.uom || 'uom']) !== e.ub;
+    if (beda) rec.konversi = { ul: e.ul, ub: e.ub, f };
+    if (f !== 1) {
+      (spec.qty || []).forEach((k) => { if (typeof rec[k] === 'number') rec[k] *= f; });
+      (spec.arr || []).forEach((k) => { if (rec[k]) rec[k] = rec[k].map((v) => v * f); });
+      (spec.price || []).forEach((k) => { if (typeof rec[k] === 'number') rec[k] /= f; });
+    }
+    return rec;
+  };
+
+  const SPEC = {
+    mb52: { qty: ['soh', 'sohNormal', 'sohOther', 'transit'], price: ['price'] }, mb51: { qty: ['qty'] }, me2n: { qty: ['qty', 'openQty'], price: ['price'] },
+    mb25: { qty: ['reqQty', 'removed', 'diff'] }, me3n: { qty: ['targetQty', 'openQty', 'releasedQty'], price: ['price'], noPlant: true }, mrp: { qty: ['stock', 'ospo', 'mb25'], arr: ['usage36', 'usageAll'] },
+  };
+  const add = (a, b) => (a || 0) + (b || 0);
+  // dua baris MB52 dengan material + plant yang sama (kode lama dan baru) dijadikan satu, rincian asalnya disimpan
+  KM.mergeStock = (items) => {
+    const m = new Map();
+    items.forEach((i) => {
+      const k = i.material + '|' + i.plant, prev = m.get(k), part = { code: i.kodeLama || i.material, qty: i.sohNormal != null ? i.sohNormal : i.soh, konversi: i.konversi || null };
+      if (!prev) { m.set(k, { first: i, parts: [part] }); return; }
+      if (!prev.sum) { prev.sum = Object.assign({}, prev.first, { locs: (prev.first.locs || []).slice(), byVal: Object.assign({}, prev.first.byVal) }); delete prev.sum.kodeLama; delete prev.sum._asli; } // baris gabungan = kode baru; asal ada di .asal
+      const s = prev.sum;
+      ['soh', 'sohNormal', 'sohOther', 'transit', 'value'].forEach((f) => { if (s[f] != null || i[f] != null) s[f] = add(s[f], i[f]); });
+      s.locs = s.locs.concat(i.locs || []); Object.entries(i.byVal || {}).forEach(([v, q]) => (s.byVal[v] = add(s.byVal[v], q)));
+      if (!i.kodeLama) { s.desc = i.desc; s.uom = i.uom; }
+      s.price = s.soh ? s.value / s.soh : s.price; s.konversi = s.konversi || i.konversi; prev.parts.push(part);
+    });
+    return [...m.values()].map((x) => { const out = x.sum || x.first; if (x.sum || out.kodeLama) out.asal = x.parts; return out; });
+  };
+  // baris MRP kode lama dan baru pada plant yang sama dijumlah (riwayat pemakaian bulanan, stok, OS PO, reservasi)
+  KM.mergeMrp = (rows) => {
+    const m = new Map();
+    rows.forEach((r) => { const k = r.material + '|' + r.plant; (m.get(k) || m.set(k, []).get(k)).push(r); });
+    return [...m.values()].map((a) => {
+      if (a.length === 1 || !a.some((r) => r.kodeLama)) return a.length === 1 ? a[0] : a;
+      const base = a.find((r) => !r.kodeLama) || a[0], sumArr = (k) => base[k].map((_, i) => a.reduce((t, r) => t + (r[k][i] || 0), 0));
+      return Object.assign({}, base, { usage36: sumArr('usage36'), usageAll: sumArr('usageAll'), stock: a.reduce((t, r) => t + r.stock, 0), ospo: a.reduce((t, r) => t + r.ospo, 0), mb25: a.reduce((t, r) => t + r.mb25, 0),
+        kodeLama: a.map((r) => r.kodeLama).filter(Boolean).join(', '), konversi: (a.find((r) => r.konversi) || {}).konversi });
+    }).flat();
+  };
+
+  const sumMap = (lines, ok, qty) => { const m = new Map(); lines.forEach((l) => { if (ok(l) && l.material) { const k = l.material + '|' + l.plant; m.set(k, (m.get(k) || 0) + l[qty]); } }); return m; };
+  // Terapkan peta ke semua data yang sudah dimuat. Aman dipanggil berulang.
+  KM.apply = (S) => {
+    const M = S.kimap || null;
+    if (!M && !S.kimapDipakai) return;
+    // satuan yang dipakai kode baru di data (untuk pasangan yang UoM-nya tidak tertulis di peta)
+    const uomBaru = new Map();
+    const seen = (r) => { const code = r._asli ? r._asli.material : r.material, u = r._asli ? r._asli.uom : r.uom; if (u && String(code).length === 12 && !uomBaru.has(code)) uomBaru.set(code, up(u)); };
+    if (S.mb52) { S.mb52.asli = S.mb52.asli || S.mb52.items; S.mb52.asli.forEach(seen); }
+    const conv = new Map(), note = (r) => { if (r.kodeLama) { const c = conv.get(r.material) || conv.set(r.material, { lama: new Set(), konversi: null }).get(r.material); String(r.kodeLama).split(', ').forEach((x) => c.lama.add(x)); if (r.konversi) c.konversi = r.konversi; } };
+    const run = (list, spec) => list.forEach((r) => { KM.remap(r, M, spec, uomBaru); note(r); });
+    if (S.mb52) { run(S.mb52.asli, SPEC.mb52); S.mb52.asli.forEach((i) => delete i.asal); S.mb52.items = M ? KM.mergeStock(S.mb52.asli) : S.mb52.asli; }
+    if (S.mb51) run(S.mb51.moves, SPEC.mb51);
+    if (S.me2n) {
+      run(S.me2n.lines, SPEC.me2n);
+      S.me2n.ospo = sumMap(S.me2n.lines, (l) => !l.deleted && l.openQty > 0, 'openQty');
+      const last = new Map(); S.me2n.lines.forEach((l) => { if (l.deleted || !l.material || !l.price) return; const p = last.get(l.material); if (!p || (l.docDate && p.date && l.docDate > p.date)) last.set(l.material, { price: l.price, currency: l.currency, date: l.docDate, vendor: l.vendor, doc: l.doc }); });
+      S.me2n.lastPrice = last;
+    }
+    if (S.mb25) { run(S.mb25.lines, SPEC.mb25); S.mb25.open = sumMap(S.mb25.lines, (l) => !l.finalIssue && !l.deleted && l.diff > 0, 'diff'); }
+    if (S.me3n) {
+      run(S.me3n.items, SPEC.me3n);
+      const rekey = (src) => { const out = new Map(); src.forEach((v, k) => { const e = M && KM.find(M, k, ''), key = e && KM.factorFor(e, v.uom, uomBaru.get(e.baru)) != null ? e.baru : k; if (!out.has(key) || key === k) out.set(key, v); }); return out; };
+      S.me3n.pickAsli = S.me3n.pickAsli || { pick: S.me3n.pick, wk: S.me3n.pickWK };
+      S.me3n.pick = rekey(S.me3n.pickAsli.pick);
+      if (S.me3n.pickAsli.wk) S.me3n.pickWK = Object.fromEntries(Object.entries(S.me3n.pickAsli.wk).map(([w, v]) => [w, rekey(v)]));
+    }
+    if (S.mrpWB) {
+      S.mrpWB.asli = S.mrpWB.asli || S.mrpWB.rows;
+      run(S.mrpWB.asli, SPEC.mrp);
+      S.mrpWB.rows = M ? KM.mergeMrp(S.mrpWB.asli) : S.mrpWB.asli;
+      // lead time dan data induk kode lama diteruskan ke kode baru kalau kode baru belum punya
+      conv.forEach((c, baru) => { if (!S.mrpWB.lt.has(baru)) for (const l of c.lama) if (S.mrpWB.lt.has(l)) { S.mrpWB.lt.set(baru, Object.assign({}, S.mrpWB.lt.get(l), { material: baru })); break; } });
+    }
+    S.kimapDipakai = !!M; S.kimapGabung = conv;
+  };
+
+  // ---------- bantuan tampilan ----------
+  KM.codes = (S, code) => (S.kimap && S.kimap.alias.get(up(code))) || null;                 // semua kode yang tersambung (termasuk yang tidak digabung)
+  KM.extra = (S, text) => { if (!S.kimap) return ''; const a = String(text).toUpperCase().match(/\b[A-Z0-9]{10,12}\b/g) || []; return a.map((c) => { const s = S.kimap.alias.get(c); return s ? ' ' + [...s].join(' ') : ''; }).join(''); };
+
+  // Daftar migrasi: status tiap pasangan, yang tidak migrasi, dan kode lama berstok yang belum ada di peta
+  KM.report = (S) => {
+    const M = S.kimap; if (!M) return [];
+    const stock = new Map(), desc = new Map(), uom = new Map();
+    ((S.mb52 && (S.mb52.asli || S.mb52.items)) || []).forEach((i) => { const c = i._asli ? i._asli.material : i.material, q = i._asli && i._asli.soh != null ? i._asli.soh : i.soh; const k = c + '|' + i.plant; stock.set(k, (stock.get(k) || 0) + (q || 0)); stock.set(c + '|', (stock.get(c + '|') || 0) + (q || 0)); desc.set(c, i.desc); uom.set(c, i._asli ? i._asli.uom : i.uom); });
+    const out = M.peta.map((r) => {
+      const beda = r.ul && r.ub && r.ul !== r.ub;
+      const st = !r.pakai ? 'periksa' : beda && r.f == null ? 'uom' : beda ? 'konversi' : 'gabung';
+      return { lama: r.lama, baru: r.baru, plant: r.plant, desc: desc.get(r.lama) || r.desk, ul: r.ul, ub: r.ub, f: r.f, tipe: st, alasan: r.alasan, sumber: r.sumber, stok: stock.has(r.lama + '|' + r.plant) ? stock.get(r.lama + '|' + r.plant) : null };
+    });
+    const tidak = new Set(M.tidak.map((t) => t.code + '|' + t.plant));
+    M.tidak.forEach((t) => out.push({ lama: t.code, baru: '', plant: t.plant, desc: desc.get(t.code) || t.desk, ul: uom.get(t.code) || '', ub: '', f: null, tipe: 'tidak', alasan: t.alasan, sumber: 'Tidak Migrasi', stok: stock.has(t.code + '|' + t.plant) ? stock.get(t.code + '|' + t.plant) : null }));
+    // kode lama = 10 karakter diawali huruf; berstok di MB52 tetapi tidak ada di peta maupun daftar tidak migrasi
+    stock.forEach((q, k) => { const [c, p] = k.split('|'); if (!p || !q || !/^[A-Z][A-Z0-9]{9}$/.test(c) || M.by.has(c + '|' + p) || M.by.has(c + '|') || tidak.has(c + '|' + p)) return;
+      out.push({ lama: c, baru: '', plant: p, desc: desc.get(c) || '', ul: uom.get(c) || '', ub: '', f: null, tipe: 'belum', alasan: M.alias.has(c) ? 'ada pasangan untuk plant lain' : '', sumber: 'MB52', stok: q }); });
+    return out;
+  };
+
+  root.KM = KM;
+  if (typeof module !== 'undefined') module.exports = KM;
+})(typeof window !== 'undefined' ? window : globalThis);

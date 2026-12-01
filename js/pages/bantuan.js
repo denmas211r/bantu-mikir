@@ -14,6 +14,8 @@ function dataSources() {
     ['me2n', 'ME2N', 'PO dan RO', S.me2n && `${fmt(S.me2n.lines.length, 0)} baris`, S.me2n && `${fmt(new Set(S.me2n.lines.map((l) => l.doc)).size, 0)} dokumen` + wkSplit('me2n', (p) => p.lines.length)],
     ['mb51', 'MB51', 'Pergerakan material (GR, GI, transfer)', S.mb51 && `${fmt(S.mb51.moves.length, 0)} gerakan`, S.mb51 && S.mb51.range && `${dstr(S.mb51.range[0])} s.d. ${dstr(S.mb51.range[1])}` + wkSplit('mb51', (p) => p.moves.length)],
     ['mb25', 'MB25', 'Reservasi material', S.mb25 && `${fmt(S.mb25.lines.length, 0)} baris`, S.mb25 && `${fmt(S.mb25.open.size, 0)} material masih direservasi` + wkSplit('mb25', (p) => p.lines.length)],
+    ['peta', 'Peta KIMAP', 'Pasangan KIMAP lama dan baru (WK PEP). Nama file memuat "Peta KIMAP"', S.kimap && `${fmt(S.kimap.peta.filter((r) => r.pakai).length, 0)} pasangan dipakai`,
+      S.kimap && `${fmt(S.kimap.peta.filter((r) => !r.pakai).length, 0)} perlu diperiksa, ${fmt((S.kimapGabung || new Map()).size, 0)} material tergabung di data`],
     ['ds', 'DS', 'Daftar deadstock akhir tahun (form MA-01, sheet DS PEP/PHE) sebagai dasar optimasi DS. Nama file memuat "Deadstock" atau "DS"', S.ds && `${fmt(S.ds.rows.length, 0)} material×plant`,
       S.ds && `per ${dstr(S.ds.asOf)}, ${S.ds.sheets.map((x) => `${x.name} ${fmt(x.rows, 0)}`).join(', ')}${S.ds.kurs ? `, kurs IDR ${fmt(S.ds.kurs, 0)}/USD` : ''}`],
   ];
@@ -39,7 +41,7 @@ function dataSources() {
   }
   Cache.info().then((c) => { if ($('cacheInfo')) $('cacheInfo').textContent = c.files ? `Cache browser: ${c.files} file, ${fmt(c.bytes / 1048576, 1)} MB, terenkripsi. File yang tidak berubah tidak dibaca ulang saat login.` : 'Cache browser: kosong.'; });
   $('cacheClr').onclick = async () => { await Cache.clear(); route(); };
-  const LOAD = { mb52: loadMB52, mrp: loadMRP, me3n: loadME3N, me2n: loadME2N, mb51: loadMB51, mb25: loadMB25, ds: loadDS };
+  const LOAD = { peta: loadPeta, mb52: loadMB52, mrp: loadMRP, me3n: loadME3N, me2n: loadME2N, mb51: loadMB51, mb25: loadMB25, ds: loadDS };
   document.querySelectorAll('.up').forEach((inp) => (inp.onchange = async (e) => {
     const files = [...e.target.files]; if (!files.length) return; $('upMsg').textContent = 'Memproses ' + files.map((f) => f.name).join(', ') + '…'; await tick();
     try { for (const f of files) await LOAD[inp.dataset.k](f); recompute(); route(); } catch (err) { $('upMsg').textContent = 'Gagal membaca file: ' + err.message; $('upMsg').className = 'small neg'; }
