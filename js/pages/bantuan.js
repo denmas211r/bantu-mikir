@@ -3,7 +3,7 @@
 
 function dataSources() {
   const wkSplit = (k, n) => { const r = S.raw[k] ? byWK(S.raw[k]) : []; return r.length > 1 ? ' (' + r.map(([w, p]) => `${w} ${fmt(n(p), 0)}`).join(', ') + ')' : r.length === 1 ? ` (WK ${r[0][0]})` : ''; };
-  const fs = Folder.supported(), t = (d) => (d ? d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  const fs = Folder.supported() && !phone.matches, t = (d) => (d ? d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   $('pageActions').innerHTML = fs ? `<button class="btn primary" id="tbRefresh">${UI.I.dl.replace('M12 4v11m0 0-4-4m4 4 4-4M5 20h14', 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4')}<span>Muat ulang data</span></button>` : '';
   if ($('tbRefresh')) $('tbRefresh').onclick = refreshData;
   const SRC = [
@@ -18,8 +18,8 @@ function dataSources() {
       S.ds && `per ${dstr(S.ds.asOf)}, ${S.ds.sheets.map((x) => `${x.name} ${fmt(x.rows, 0)}`).join(', ')}${S.ds.kurs ? `, kurs IDR ${fmt(S.ds.kurs, 0)}/USD` : ''}`],
   ];
   $('view').innerHTML = `<section class="panel"><div class="panel-h"><h2>Folder data</h2>
-      <span class="right"><label class="btn${fs ? '' : ' primary'}" tabindex="0">Pilih file data<input type="file" id="fpMany" multiple accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-excel" hidden></label>${fs ? `<button class="btn" id="fp1">Pilih folder</button><button class="btn ghost" id="fp2">Lupakan folder</button>` : ''}</span></div>
-      <p class="muted">${fs ? `Web membaca file terbaru di folder ini setiap login; file hanya dibaca di browser ini. ${infoI(`Web membaca file terbaru di folder ini setiap login, untuk setiap client SAP: _100_ = WK PEP, _180_ = WK PHE. Khusus MB51, semua file dibaca dan digabung (cocok untuk upload berkala), baris yang sama di beberapa file dihitung sekali. Nama file harus memuat MB52, MRP, ME3N, ME2N, MB51, MB25, atau DS. File hanya dibaca di browser ini dan tidak dikirim ke mana pun.`)}` : 'Di HP atau browser ini: ketuk Pilih file data, buka OneDrive dari pemilih file, lalu centang semua file SAP sekaligus. Jenis file dikenali dari namanya. File hanya dibaca di perangkat ini.'}</p>
+      <span class="right"><label class="btn${fs ? '' : ' primary'}" tabindex="0">Pilih file data<input type="file" id="fpMany" multiple accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-excel" hidden></label>${fs ? `<button class="btn" id="fp1">Pilih folder</button><button class="btn ghost" id="fp2">Lupakan folder</button>` : '<label class="btn" tabindex="0">Pilih folder<input type="file" id="fpDir" webkitdirectory multiple hidden></label>'}</span></div>
+      <p class="muted">${fs ? `Web membaca file terbaru di folder ini setiap login; file hanya dibaca di browser ini. ${infoI(`Web membaca file terbaru di folder ini setiap login, untuk setiap client SAP: _100_ = WK PEP, _180_ = WK PHE. Khusus MB51, semua file dibaca dan digabung (cocok untuk upload berkala), baris yang sama di beberapa file dihitung sekali. Nama file harus memuat MB52, MRP, ME3N, ME2N, MB51, MB25, atau DS. File hanya dibaca di browser ini dan tidak dikirim ke mana pun.`)}` : 'Di HP atau browser ini: ketuk Pilih folder untuk membaca satu folder. Kalau folder tidak bisa dipilih (misalnya di OneDrive), ketuk Pilih file data lalu centang semua file SAP. Pilihan diulang setiap web dibuka. File hanya dibaca di perangkat ini.'}</p>
       ${S.folderName ? `<p class="source" style="margin-top:8px">Folder <b>${esc(S.folderName)}</b>, terakhir dimuat ${esc(t(S.folderLoadedAt))}</p>` : ''}
       <p class="source" style="margin-top:4px"><span id="cacheInfo">Cache browser: menghitung…</span> <button class="btn ghost" id="cacheClr" title="Hapus hasil baca yang tersimpan di browser ini. Login berikutnya membaca ulang semua Excel.">Hapus cache</button></p></section>
     <section class="panel"><div class="panel-h"><h2>Sumber data</h2></div>
@@ -28,6 +28,11 @@ function dataSources() {
         ['', (r) => `<label class="btn ghost">Upload<input type="file" class="up" data-k="${r[0]}" accept=".xlsx,.xlsm,.xls" hidden></label>`]])}
       <p class="muted small" id="upMsg" style="margin-top:8px"></p></section>`;
   $('fpMany').onchange = (e) => { const f = [...e.target.files]; if (f.length) loadPicked(f); };
+  // sama dengan listExcel: Excel saja, folder utama + 1 tingkat subfolder
+  if ($('fpDir')) $('fpDir').onchange = (e) => {
+    const f = [...e.target.files].filter((x) => /\.(xlsx|xlsm|xls)$/i.test(x.name) && !x.name.startsWith('~$') && (x.webkitRelativePath || '').split('/').length <= 3);
+    if (f.length) loadPicked(f); else banner('Folder itu tidak berisi file Excel.', 'warn');
+  };
   if (fs) {
     $('fp1').onclick = async () => { try { const h = await Folder.pick(); await loadFolder(h); } catch (e) { if (e.name !== 'AbortError') banner('Gagal: ' + esc(e.message), 'bad'); } };
     $('fp2').onclick = async () => { await Folder.forget(); S.folderName = null; banner('Folder dilupakan. Data yang sudah dimuat tetap ada sampai halaman ditutup.', 'warn'); route(); };
