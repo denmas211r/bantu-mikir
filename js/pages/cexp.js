@@ -15,23 +15,29 @@
     if (!S.me3n) return empty('file kontrak ME3N', 'Taruh file ME3N di folder data, atau upload di Sumber Data.');
     const F = (S.fk = S.fk || { q: '', st: new Set(), pg: new Set() }), docs = [...S.me3n.docs.values()], txt = new Map();
     S.me3n.items.forEach((i) => txt.set(i.doc, (txt.get(i.doc) || '') + ' ' + i.material + ' ' + i.desc));
-    $('view').innerHTML = '<div id="fb"></div><div id="kp"></div><div id="tb"></div>';
-    let shown = 60; MP.zonaHook = () => PAGES.kontrak();
+    $('view').innerHTML = '<div class="seg-bar"><span id="kView" class="right-seg"></span></div><div id="kp"></div><div id="fb"></div><div id="tb"></div>';
+    const grid = (store.get('kontrakView') || 'grid') === 'grid';
+    UI.seg($('kView'), [['grid', 'Grid'], ['list', 'List']], grid ? 'grid' : 'list', (v) => { store.set('kontrakView', v); PAGES.kontrak(); });
+    let page = 0; const SIZE = 24; MP.zonaHook = () => PAGES.kontrak();
     const draw = () => {
       const base = docs.filter((d) => T.has(F, 'pg', d.pg || '') && T.match([d.doc, d.vendor, d.pic, d.kel, txt.get(d.doc)].join(' '), F.q)), n = (k) => base.filter((d) => kSt(d) === k).length;
-      $('kp').innerHTML = T.kpis([['Aktif', fmt(n('aktif'), 0), 'masih berlaku', 'k-ok', 'aktif'], ['Hampir habis', fmt(n('soon'), 0), 'berakhir ≤ 90 hari', 'k-low', 'soon'], ['Sisa nilai < 20%', fmt(n('low'), 0), 'perlu amandemen', 'k-min', 'low'], ['Habis', fmt(n('habis'), 0), 'lewat masa / nilai habis', '', 'habis']]);
-      T.bindKpis($('kp'), F, 'st', () => { shown = 60; draw(); });
+      $('kp').innerHTML = T.kpis([['Aktif', fmt(n('aktif'), 0), 'masih berlaku', 'k-ok', 'aktif'], ['Hampir habis', fmt(n('soon'), 0), 'berakhir ≤ 90 hari', 'k-low', 'soon'], ['Sisa nilai < 20%', fmt(n('low'), 0), 'perlu amandemen', 'k-min', 'low'], ['Habis', fmt(n('habis'), 0), 'lewat masa / nilai habis', '', 'habis']], 'Ringkasan kontrak');
+      T.bindKpis($('kp'), F, 'st', () => { page = 0; draw(); });
       const list = base.filter((d) => T.has(F, 'st', kSt(d))).sort((a, b) => (a.sisaHari ?? 1e9) - (b.sisaHari ?? 1e9));
       if (!list.length) { $('tb').innerHTML = '<div class="hint">Tidak ada kontrak pada filter ini.</div>'; return; }
-      $('tb').innerHTML = `<div class="kcards">${list.slice(0, shown).map((d) => { const s = K_ST[kSt(d)], used = d.target > 0 ? Math.max(0, Math.min(100, (1 - d.pctSisa) * 100)) : 0;
+      if (!grid) { T.table($('tb'), { rows: list, name: 'Kontrak', onRow: (d) => KX.contract(d.doc), cols: [{ label: 'Kontrak', w: 2.4, get: (d) => d.doc, html: (d) => T.two(d.doc, d.vendor || '') }, { label: 'Kelompok', w: 1, get: (d) => d.kel || '' }, { label: 'PIC', w: 0.9, get: (d) => d.pic || '' },
+          { label: 'Nilai kontrak', type: 'num', w: 1.1, get: (d) => d.target, html: (d) => esc(money(d.target, d.currency)) }, { label: 'Sisa nilai', type: 'num', w: 1.1, get: (d) => d.sisa, html: (d) => esc(money(d.sisa, d.currency)) }, { label: 'Sisa %', type: 'num', w: 0.6, get: (d) => Math.round(d.pctSisa * 100), html: (d) => fmt(d.pctSisa * 100, 0) + '%', cls: (d) => (d.pctSisa < 0.2 ? 'neg' : '') },
+          { label: 'Berakhir', type: 'date', w: 0.9, get: (d) => d.end }, { label: 'Sisa hari', type: 'num', w: 0.7, get: (d) => (d.aktif ? d.sisaHari : null), cls: (d) => (d.sisaHari != null && d.sisaHari <= 90 ? 'neg' : '') }, { label: 'Status', type: 'status', w: 1.1, get: (d) => K_ST[kSt(d)][0], html: (d) => T.pill(...K_ST[kSt(d)]) }] }); return; }
+      const pages = Math.ceil(list.length / SIZE); page = Math.min(page, pages - 1);
+      $('tb').innerHTML = `<div class="kcards">${list.slice(page * SIZE, (page + 1) * SIZE).map((d) => { const s = K_ST[kSt(d)], used = d.target > 0 ? Math.max(0, Math.min(100, (1 - d.pctSisa) * 100)) : 0;
         return `<button type="button" class="kcard" data-oa="${esc(d.doc)}"><div class="k1"><b>${esc(d.doc)}</b>${T.pill(s[0], s[1])}</div><div class="kv2" title="${esc(d.vendor)}">${esc(d.vendor || '-')}</div><div class="kg">${esc(d.kel || '')}${d.pic ? ' · ' + esc(d.pic) : ''}</div>
           <div class="bar" title="Terpakai ${fmt(used, 0)}%"><i style="width:${used.toFixed(1)}%"></i></div>
           <div class="k3"><span>Sisa <b>${esc(money(d.sisa, d.currency))}</b> (${fmt(d.pctSisa * 100, 0)}%)</span><span>${d.end ? esc(dstr(d.end)) : '-'}${d.sisaHari != null && d.aktif ? ' · <b>' + fmt(d.sisaHari, 0) + ' hari</b>' : ''}</span></div></button>`; }).join('')}</div>
-        ${list.length > shown ? `<button type="button" class="btn more" id="kMore">Tampilkan ${fmt(Math.min(60, list.length - shown), 0)} lagi (dari ${fmt(list.length, 0)})</button>` : ''}`;
+        <div class="t-foot"><span>${fmt(page * SIZE + 1, 0)}–${fmt(Math.min(list.length, (page + 1) * SIZE), 0)} dari ${fmt(list.length, 0)}</span>${T.pager(page, pages)}</div>`;
       $('tb').querySelectorAll('.kcard').forEach((c) => (c.onclick = () => KX.contract(c.dataset.oa)));
-      if ($('kMore')) $('kMore').onclick = () => { shown += 60; draw(); };
+      T.bindPager($('tb'), (n) => { page = n; draw(); });
     };
-    T.filters($('fb'), { q: 'Cari nomor OA, vendor, atau nama barang. Contoh: laker, gasket', selects: [{ key: 'pg', label: 'Purch. Group', options: [...new Set(docs.map((d) => d.pg || ''))].filter(Boolean).sort().map((g) => [g, g + (window.Contract && Contract.PIC && Contract.PIC[g] ? ' ' + Contract.PIC[g] : '')]) }, { key: 'st', label: 'Status', def: ['aktif', 'soon', 'low'], options: [['aktif', 'Aktif'], ['soon', 'Hampir habis'], ['low', 'Sisa nilai < 20%'], ['habis', 'Habis']] }] }, F, () => { shown = 60; draw(); });
+    T.filters($('fb'), { q: 'Cari nomor OA, vendor, atau nama barang. Contoh: laker, gasket', selects: [{ key: 'pg', label: 'Purch. Group', options: [...new Set(docs.map((d) => d.pg || ''))].filter(Boolean).sort().map((g) => [g, g + (window.Contract && Contract.PIC && Contract.PIC[g] ? ' ' + Contract.PIC[g] : '')]) }, { key: 'st', label: 'Status', def: ['aktif', 'soon', 'low'], options: [['aktif', 'Aktif'], ['soon', 'Hampir habis'], ['low', 'Sisa nilai < 20%'], ['habis', 'Habis']] }] }, F, () => { page = 0; draw(); });
     draw();
   };
   KX.contract = function (doc, tab, plant) {
@@ -115,22 +121,72 @@
   const RV_ST = { late: ['Lewat tgl butuh', 'low'], open: ['Terbuka', 'info'], done: ['Selesai', 'ok'], del: ['Dihapus', 'mute'] };
   const rvSt = (l) => (l.deleted ? 'del' : resvOpen(l) ? (l.reqDate && l.reqDate < t0() ? 'late' : 'open') : 'done');
   Object.assign(KX, { PO_ST, poSt, RV_ST, rvSt });
+  // ---------- Grid PO/RO: satu kartu per dokumen. Semua dihitung dari baris ME2N; baris terhapus tidak ikut total ----------
+  // Diterima = (nilai PO - nilai sisa kirim) / nilai PO; kalau nilai 0, pakai qty. Jatuh tempo = tanggal kirim terdekat yang masih ada sisanya.
+  const poDocs = (lines) => {
+    const m = new Map(); lines.forEach((l) => (m.get(l.doc) || m.set(l.doc, []).get(l.doc)).push(l));
+    return [...m].map(([doc, all]) => {
+      const live = all.filter((l) => !l.deleted), add = (f) => live.reduce((a, l) => a + (f(l) || 0), 0), st = live.map(poSt);
+      const value = add((l) => l.value), qty = add((l) => l.qty), got = value > 0 ? (value - add((l) => l.openValue)) / value : qty > 0 ? (qty - add((l) => l.openQty)) / qty : 0;
+      const pct = Math.max(0, Math.min(1, got)), dues = live.filter((l) => l.openQty > 0 && l.delivery).map((l) => +l.delivery);
+      const k = !live.length ? 'del' : st.includes('late') ? 'late' : st.includes('open') ? 'open' : 'done', f = live[0] || all[0];
+      return { doc, lines: live.length ? live : all, k, value, pct, due: dues.length ? new Date(Math.min(...dues)) : null, late: Math.max(0, ...live.map((l) => l.lateDays || 0)),
+        step: k === 'done' ? 2 : pct > 0 ? 1 : 0, vendor: f.vendor, type: f.type, currency: f.currency, docDate: f.docDate, oa: f.oa, plants: [...new Set(all.map((l) => l.plant))].sort() };
+    });
+  };
+  KX.poDocs = poDocs;
+  const STEPS = ['Dibuat', 'Diterima sebagian', 'Diterima penuh'];
+  const stepper = (d) => (d.k === 'del' ? '' : `<ol class="steps ${d.k === 'late' ? 'late' : ''}">${STEPS.map((t, i) => `<li class="${i <= d.step ? 'on' : ''}"${i === d.step ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`);
+  const dueText = (d) => { if (!d.due) return d.k === 'done' ? 'Sudah diterima' : '-'; const n = Math.round((d.due - t0()) / 864e5); return n < 0 ? `<b class="neg">Terlambat ${fmt(-n, 0)} hari</b>` : n === 0 ? '<b>Hari ini</b>' : `<b>${fmt(n, 0)} hari lagi</b>`; };
+  const poCard = (d) => { const s = PO_ST[d.k], pct = Math.round(d.pct * 100);
+    return `<button type="button" class="kcard pocard" data-po="${esc(d.doc)}"><span class="k1"><span><b>${esc(d.doc)}</b> <small>${esc(d.type || '')}${d.docDate ? ' · ' + esc(dstr(d.docDate)) : ''}</small></span>${T.pill(s[0], s[1])}</span>
+      <span class="po-v" title="${esc(d.vendor)}">${esc(d.vendor || '-')}</span>${stepper(d)}
+      <span class="po-items">${d.lines.slice(0, 2).map((l) => `<span><b>${fmt(l.qty)} ${esc(l.uom || '')}</b> ${esc(l.desc || l.material)}</span>`).join('')}${d.lines.length > 2 ? `<span class="muted">+${fmt(d.lines.length - 2, 0)} item lain</span>` : ''}</span>
+      <span class="po-meta"><span>Diterima <b>${pct}%</b><span class="bar"><i style="width:${pct}%"></i></span></span><span>${d.due ? 'Jatuh tempo ' + esc(dstr(d.due)) : 'Jatuh tempo'}<br>${dueText(d)}</span></span>
+      <span class="k3"><span>${fmt(d.lines.length, 0)} item · ${esc(d.plants.join(', '))}${d.oa ? ' · OA ' + esc(d.oa) : ''}</span><b>${esc(money(d.value, d.currency))}</b></span></button>`; };
+  KX.po = function (d) {
+    const s = PO_ST[d.k];
+    const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || d.doc)}</h2><div class="meta"><span class="mono">${esc(d.type || 'PO')} ${esc(d.doc)}</span>${d.docDate ? `<span>${esc(dstr(d.docDate))}</span>` : ''}${d.oa ? `<span>OA ${esc(d.oa)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
+      ${stepper(d)}${T.kpis([['Nilai', esc(money(d.value, d.currency)), fmt(d.lines.length, 0) + ' item'], ['Diterima', Math.round(d.pct * 100) + '%', 'dari nilai'], ['Jatuh tempo', d.due ? esc(dstr(d.due)) : '–', d.late ? 'terlambat ' + fmt(d.late, 0) + ' hari' : '', d.late ? 'k-low' : '']])}
+      <div id="pod"></div>`, { wide: true, label: 'PO ' + d.doc });
+    T.table(body.querySelector('#pod'), { rows: d.lines, pageSize: 15, name: 'PO_' + d.doc, onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Item', w: 0.5, get: (l) => l.item }, { label: 'Material', w: 3, get: (l) => l.desc, html: (l) => T.two(l.desc || l.material, l.material + ' · ' + (l.uom || '')) },
+      { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Jatuh tempo', type: 'date', w: 1, get: (l) => l.delivery }, { label: 'Qty', type: 'num', w: 0.7, get: (l) => l.qty }, { label: 'Sisa', type: 'num', w: 0.7, get: (l) => l.openQty }, { label: 'Nilai', type: 'num', w: 1.1, get: (l) => l.value, html: (l) => esc(money(l.value, l.currency)) },
+      { label: 'Status', type: 'status', w: 1, get: (l) => PO_ST[poSt(l)][0], html: (l) => T.pill(...PO_ST[poSt(l)]) }] });
+  };
+
   PAGES.po = function () {
     const tab = S.psTab === 'resv' ? 'resv' : 'po'; MP.zonaHook = () => PAGES.po();
-    $('view').innerHTML = '<div class="seg-bar"><span id="psTab"></span></div><div id="fb"></div><div id="kp"></div><div id="tb"></div>';
+    $('view').innerHTML = '<div class="seg-bar"><span id="psTab"></span><span id="psView" class="right-seg"></span></div><div id="kp"></div><div id="fb"></div><div id="tb"></div>';
     UI.seg($('psTab'), [['po', 'PO / RO'], ['resv', 'Reservasi']], tab, (v) => { S.psTab = v; PAGES.po(); });
     const isPO = tab === 'po', src = isPO ? S.me2n && S.me2n.lines : S.mb25 && S.mb25.lines;
     if (!src) { $('tb').innerHTML = needFile(isPO ? 'file ME2N' : 'file MB25', isPO ? 'PO dan RO dibaca dari ME2N.' : 'Reservasi dibaca dari MB25.'); return; }
     const F = isPO ? (S.fp = S.fp || { q: '', plant: new Set(), from: '', to: '', st: new Set() }) : (S.fr = S.fr || { q: '', plant: new Set(), from: '', to: '', st: new Set() });
+    const grid = isPO && (store.get('poView') || 'grid') === 'grid'; const SIZE = 20; let page = 0;
+    if (isPO && src) UI.seg($('psView'), [['grid', 'Grid'], ['list', 'List']], grid ? 'grid' : 'list', (v) => { store.set('poView', v); PAGES.po(); });
     const ST = isPO ? PO_ST : RV_ST, stOf = isPO ? poSt : rvSt, dOf = isPO ? (l) => l.delivery : (l) => l.reqDate;
     const draw = () => {
-      const base = src.filter((l) => G.zonaOk(l.plant) && T.has(F, 'plant', l.plant) && T.matOk(F, l.material, l.desc) && T.inRange(dOf(l), F) && T.match(isPO ? [l.doc, l.vendor, l.material, l.desc, l.pr, l.oa].join(' ') : [l.resv, l.material, l.desc, l.recipient, l.costCenter, l.wbs].join(' '), F.q));
-      const soon = new Date(+t0() + 30 * 864e5), dueSoon = (l) => stOf(l) === 'open' && l.delivery && l.delivery <= soon, n = (k) => base.filter((l) => stOf(l) === k).length;
+      page = 0;
+      let base = src.filter((l) => G.zonaOk(l.plant) && T.has(F, 'plant', l.plant) && T.matOk(F, l.material, l.desc) && T.inRange(dOf(l), F) && T.match(isPO ? [l.doc, l.vendor, l.material, l.desc, l.pr, l.oa].join(' ') : [l.resv, l.material, l.desc, l.recipient, l.costCenter, l.wbs].join(' '), F.q));
+      // Grid: dokumen tampil kalau ada baris yang cocok filter; isi kartunya seluruh baris dokumen itu (di WK terpilih)
+      if (grid) { const hit = new Set(base.map((l) => l.doc)); base = poDocs(src.filter((l) => hit.has(l.doc) && G.zonaOk(l.plant))); }
+      const soon = new Date(+t0() + 30 * 864e5), kOf = grid ? (d) => d.k : stOf, dueOf = grid ? (d) => d.due : (l) => l.delivery, dueSoon = (l) => kOf(l) === 'open' && dueOf(l) && dueOf(l) <= soon, n = (k) => base.filter((l) => kOf(l) === k).length;
       $('kp').innerHTML = T.kpis(isPO
         ? [['Berjalan', fmt(n('open'), 0), 'belum diterima penuh', '', 'open'], ['Terlambat', fmt(n('late'), 0), 'lewat jatuh tempo', 'k-low', 'late'], ['Jatuh tempo ≤ 30 hari', fmt(base.filter(dueSoon).length, 0), 'segera dipantau', 'k-min', 'due'], ['Selesai', fmt(n('done'), 0), 'sudah diterima', 'k-ok', 'done']]
-        : [['Terbuka', fmt(n('open'), 0), 'belum diambil', '', 'open'], ['Lewat tgl butuh', fmt(n('late'), 0), 'belum diambil', 'k-low', 'late'], ['Selesai', fmt(n('done'), 0), 'sudah diambil / ditutup', 'k-ok', 'done'], ['Dihapus', fmt(n('del'), 0), 'tidak dihitung', '', 'del']]);
+        : [['Terbuka', fmt(n('open'), 0), 'belum diambil', '', 'open'], ['Lewat tgl butuh', fmt(n('late'), 0), 'belum diambil', 'k-low', 'late'], ['Selesai', fmt(n('done'), 0), 'sudah diambil / ditutup', 'k-ok', 'done'], ['Dihapus', fmt(n('del'), 0), 'tidak dihitung', '', 'del']], isPO ? 'Ringkasan PO/RO' : 'Ringkasan reservasi');
       T.bindKpis($('kp'), F, 'st', draw);
-      const rows = base.filter((l) => !F.st.size || [...F.st].some((k) => (k === 'due' ? dueSoon(l) : stOf(l) === k))).sort((a, b) => (dOf(a) || 0) - (dOf(b) || 0));
+      const picked = base.filter((l) => !F.st.size || [...F.st].some((k) => (k === 'due' ? dueSoon(l) : kOf(l) === k)));
+      if (grid) {
+        // urutan: terlambat, berjalan (jatuh tempo terdekat dulu), lalu selesai (terbaru dulu)
+        const R = { late: 0, open: 1, done: 2, del: 3 }, list = picked.sort((a, b) => R[a.k] - R[b.k] || (a.due || 9e15) - (b.due || 9e15) || (b.docDate || 0) - (a.docDate || 0));
+        const paint = () => {
+          const pages = Math.ceil(list.length / SIZE); page = Math.max(0, Math.min(page, pages - 1));
+          $('tb').innerHTML = list.length ? `<div class="kcards pogrid">${list.slice(page * SIZE, (page + 1) * SIZE).map(poCard).join('')}</div><div class="t-foot"><span>${fmt(page * SIZE + 1, 0)}–${fmt(Math.min(list.length, (page + 1) * SIZE), 0)} dari ${fmt(list.length, 0)}</span>${T.pager(page, pages)}</div>` : '<div class="hint">Tidak ada PO/RO pada filter ini.</div>';
+          $('tb').querySelectorAll('.pocard').forEach((c) => (c.onclick = () => KX.po(list.find((d) => d.doc === c.dataset.po))));
+          T.bindPager($('tb'), (n) => { page = n; paint(); });
+        };
+        paint(); return;
+      }
+      const rows = picked.sort((a, b) => (dOf(a) || 0) - (dOf(b) || 0));
       const stCol = { label: 'Status', type: 'status', w: 1.1, get: (l) => ST[stOf(l)][0], html: (l) => T.pill(...ST[stOf(l)]) }, mat = { label: 'Material', w: 2.8, get: (l) => l.desc, html: (l) => T.two(l.desc || l.material, l.material) };
       T.table($('tb'), isPO
         ? { rows, name: 'PO_RO', empty: 'Tidak ada PO/RO pada filter ini.', onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Dokumen', w: 1.2, get: (l) => l.doc + '/' + l.item, html: (l) => T.two(l.doc + '/' + l.item, l.type) }, mat,

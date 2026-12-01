@@ -9,7 +9,7 @@
   const STC = { low: '#bb0000', min: '#d9a000', ok: '#107e3e', max: '#0a4ea3' };
   const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
   let echartsP = null;
-  const loadEcharts = () => window.echarts ? Promise.resolve(window.echarts) : echartsP || (echartsP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/echarts.min.js'; s.onload = () => res(window.echarts); s.onerror = () => rej(new Error('vendor/echarts.min.js tidak ditemukan')); document.head.appendChild(s); }));
+  const loadEcharts = (window.loadEcharts = () => window.echarts ? Promise.resolve(window.echarts) : echartsP || (echartsP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/echarts.min.js'; s.onload = () => res(window.echarts); s.onerror = () => rej(new Error('vendor/echarts.min.js tidak ditemukan')); document.head.appendChild(s); })));
   const charts = []; window.addEventListener('resize', () => charts.forEach((c) => !c.isDisposed() && c.resize()));
   const card = (id, title, sub, extra) => `<section class="dcard" id="${id}"><div class="dc-h"><h3>${esc(title)}</h3>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}${extra ? `<span class="dc-x">${extra}</span>` : ''}</div><div class="dc-b"></div></section>`;
 
@@ -23,11 +23,11 @@
     const R = (S.mb52 ? S.mb52.items : []).map((i) => { const r = mrpMap.get(i.material + '|' + i.plant), q = (i.sohNormal != null ? i.sohNormal : i.soh) || 0;
       return { p: i.plant, m: i.material, desc: i.desc, uom: i.uom, q, v: cv(i.value, stockCur(i.plant)), ag: r ? r.aging || '' : '', r, k: r ? MP.pos(r.stock, r) : '' }; }).filter((x) => x.q > 0 || x.v > 0);
     const plantsAll = [...new Set([...R.map((x) => x.p), ...[...mrpMap.values()].map((r) => r.plant)])].filter((p) => G.zonaOk(p)).sort();
-    $('view').innerHTML = `<div id="fb"></div><div id="kp"></div><div class="dgrid">${card('cWH', 'Nilai inventory per warehouse', 'klik batang = fokus ke warehouse')}${card('cAg', 'Persebaran aging', 'berdasarkan nilai; klik = daftar material')}${card('cSt', 'Status stok', 'material x plant; klik = Material Control')}</div>
+    $('view').innerHTML = `<div id="kp"></div><div id="fb"></div><div class="dgrid">${card('cWH', 'Nilai inventory per warehouse', 'klik batang = fokus ke warehouse')}${card('cAg', 'Persebaran aging', 'berdasarkan nilai; klik = daftar material')}${card('cSt', 'Status stok', 'material x plant; klik = Material Control')}</div>
       ${card('cMx', 'Aging x ABC (nilai inventory)', 'baris = kelas ABC nilai material, kolom = aging; klik sel = daftar material', '<span id="mxSeg"></span>')}${card('cSm', 'Ringkasan per warehouse', 'klik angka status = Material Control terfilter; klik nama = fokus')}
       ${card('cMv', 'Pergerakan, reservasi, dan OS PO/RO', 'pergerakan mengikuti Dari/Sampai (kosong = semua data)')}`;
     const body = (id) => $(id).querySelector('.dc-b');
-    const toCtl = (p, pos) => { S.ovMode = 'dt'; S.fc = { q: '', plant: new Set(p ? [p] : F.plant), pos: new Set(pos || []), _init: 1 }; location.hash = '#/control'; };
+    const toCtl = (p, pos) => { S.mcTab = 'dt'; S.fc = { q: '', plant: new Set(p ? [p] : F.plant), pos: new Set(pos || []), _init: 1 }; location.hash = '#/control'; };
     const list = (title, rows, cols, name, onRow) => { const b = UI.drawer(`<div class="mhead"><h2>${esc(title)}</h2><div class="meta"><span>${fmt(rows.length, 0)} baris · ${esc(short(sum(rows, (x) => x.v)))}</span></div></div><div id="gl"></div>`, { wide: true, label: title });
       T.table(b.querySelector('#gl'), { rows: rows.slice().sort((a, b2) => b2.v - a.v), pageSize: 15, name, cols, onRow: onRow || ((x) => MP.detail(x.m, x.p)) }); };
     const matCols = [{ label: 'Material', w: 3, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || '')) }, { label: 'Plant', w: 0.6, get: (x) => x.p }, { label: 'ABC', type: 'status', w: 0.5, get: (x) => x.abc || '', html: (x) => (x.abc ? T.pill(x.abc, x.abc === 'A' ? 'low' : x.abc === 'B' ? 'warn' : 'mute') : '') },
@@ -44,9 +44,9 @@
       const mats = [...byMat.values()].filter((o) => o.v > 0).sort((a, b) => b.v - a.v); let cum = 0; mats.forEach((o) => { const before = total ? cum / total : 0; cum += o.v; o.cls = before < 0.8 ? 'A' : before < 0.95 ? 'B' : 'C'; });
       const clsOf = new Map(mats.map((o) => [o.m, o.cls])); Rs.forEach((x) => (x.abc = clsOf.get(x.m) || 'C'));
       const ds = Rs.filter((x) => x.ag === 'DS');
-      $('kp').innerHTML = T.kpis([['Nilai total inventory', esc(short(total)), fmt(P.length, 0) + ' plant · ' + fmt(byMat.size, 0) + ' material', 'k-max'], ['Perlu order', fmt(M.filter((x) => x.r.toOrder > 0).length, 0), 'material x plant dengan To Order', 'k-low'],
+      $('kp').innerHTML = T.kpis([['Nilai total inventory', esc(short(total)), fmt(P.length, 0) + ' plant · ' + fmt(byMat.size, 0) + ' material'], ['Perlu order', fmt(M.filter((x) => x.r.toOrder > 0).length, 0), 'material x plant dengan To Order', 'k-low'],
         ['Nilai dead stock', esc(short(sum(ds, (x) => x.v))), fmt(total ? (sum(ds, (x) => x.v) / total) * 100 : 0, 1) + '% dari nilai · ' + fmt(ds.length, 0) + ' baris', 'k-min'], ['Reservasi terbuka', fmt(open.length, 0), fmt(open.filter((l) => KX.rvSt(l) === 'late').length, 0) + ' lewat tgl butuh', 'k-min'],
-        ['PO/RO berjalan', fmt(po.length, 0), fmt(po.filter((l) => KX.poSt(l) === 'late').length, 0) + ' terlambat', 'k-ok']]);
+        ['PO/RO berjalan', fmt(po.length, 0), fmt(po.filter((l) => KX.poSt(l) === 'late').length, 0) + ' terlambat']], 'Ringkasan warehouse');
 
       // ---- grafik (ECharts) ----
       loadEcharts().then(() => {

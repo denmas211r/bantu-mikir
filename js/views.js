@@ -304,7 +304,7 @@
     const all = D.moves.filter((x) => x.m.date).sort((a, b) => b.m.date - a.m.date);
     const cats = [...new Set(all.map((x) => catName(x.cat)))].sort();
     MP.zonaHook = () => PAGES.gerak();
-    $('view').innerHTML = '<div id="fb"></div><div id="kp"></div><div id="tb"></div>';
+    $('view').innerHTML = '<div id="kp"></div><div id="fb"></div><div id="tb"></div>';
     const draw = () => {
       const rows = all.filter((x) => G.zonaOk(x.m.plant) && T.has(F, 'plant', x.m.plant) && T.matOk(F, x.m.material, x.m.desc) && T.inRange(x.m.date, F) && T.has(F, 'cat', catName(x.cat))
         && T.match([x.m.material, x.m.desc, x.m.matDoc, x.m.po, x.m.resv, x.m.header].join(' '), F.q));

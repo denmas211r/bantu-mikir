@@ -73,12 +73,12 @@
     const host = $('view'); MP.zonaHook = () => PAGES.padanan();
     if (!S.mb52 && !S.mrpRes) { host.innerHTML = needFile('MB52 atau MRP', 'Padanan KIMAP dihitung dari daftar material di MB52 dan MRP.'); return; }
     const F = (S.fpd = S.fpd || { q: '', tipe: new Set() });
-    host.innerHTML = '<div id="pdF"></div><div id="pdK" style="margin-top:14px"></div><div id="pdT" style="margin-top:14px"></div>';
+    host.innerHTML = '<div id="pdK"></div><div id="pdF"></div><div id="pdT"></div>';
     const G0 = groups(), inWK = (g) => S.wkSel === 'all' || g.members.every((e) => e.wk === S.wkSel);
     const draw = () => {
       const base = G0.filter((g) => inWK(g) && g.members.some((e) => T.matOk(F, e.code, e.desc)) && T.match(g.members.map((e) => e.code + ' ' + e.desc).join(' '), F.q));
       const n = (f) => base.filter(f).length, isT = (v, g) => (v === 'cross' ? g.lintas : v === 'same' ? !g.lintas : g.kind === 'exact');
-      $('pdK').innerHTML = T.kpis([['Grup padanan', fmt(base.length, 0), fmt(base.reduce((a, g) => a + g.n, 0), 0) + ' KIMAP', 'k-max', ''], ['Lintas WK', fmt(n((g) => g.lintas), 0), 'PEP dengan PHE', 'k-cross', 'cross'], ['Sesama WK', fmt(n((g) => !g.lintas), 0), 'dalam satu WK', 'k-min', 'same'], ['KIMAP sama persis', fmt(n((g) => g.kind === 'exact'), 0), 'kode identik di dua WK', 'k-ok', 'exact']]);
+      $('pdK').innerHTML = T.kpis([['Grup padanan', fmt(base.length, 0), fmt(base.reduce((a, g) => a + g.n, 0), 0) + ' KIMAP', '', ''], ['Lintas WK', fmt(n((g) => g.lintas), 0), 'PEP dengan PHE', 'k-cross', 'cross'], ['Sesama WK', fmt(n((g) => !g.lintas), 0), 'dalam satu WK', 'k-min', 'same'], ['KIMAP sama persis', fmt(n((g) => g.kind === 'exact'), 0), 'kode identik di dua WK', '', 'exact']]);
       T.bindKpis($('pdK'), F, 'tipe', draw);
       const rows = base.filter((g) => !F.tipe.size || [...F.tipe].some((v) => isT(v, g)));
       const wk = (e) => `<span class="wk wk-${esc(e.wk)}">${esc(e.wk)}</span>`;

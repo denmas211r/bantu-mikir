@@ -123,7 +123,7 @@ function route() {
   if (REDIR[k]) { const [to, fn] = [].concat(REDIR[k]); if (fn) fn(); location.hash = '#/' + to; return; }
   const r = ROUTES[k] || ROUTES.beranda;
   document.querySelectorAll('#nav a, #sideHelp a').forEach((a) => a.classList.toggle('on', a.dataset.k === r[0]));
-  $('pageTitle').textContent = r[1]; $('pageSub').textContent = r[3] || ''; $('pageActions').innerHTML = ''; document.title = I18N.t(r[1]) + ' · MIM Inventory Analyst';
+  $('pageTitle').textContent = r[1]; $('pageSub').textContent = r[3] || ''; $('pageActions').innerHTML = ''; document.title = I18N.t(r[1]) + ' · Bantu Mikir';
   $('sidebar').classList.remove('open'); UI.closePop(); UI.closeDrawer();
   if (S.rawG) { S.rawG.destroy(); S.rawG = null; S.rawTok = (S.rawTok || 0) + 1; }
   G.cleanup(); if (window.MP) MP.zonaHook = null;
