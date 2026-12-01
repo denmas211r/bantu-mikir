@@ -90,10 +90,16 @@ window.addEventListener('load', async () => { // pulihkan sesi saat halaman di-r
 });
 $('out').onclick = () => { sessionStorage.removeItem(SESS); location.reload(); };
 $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');
+// HP: laci menu menutupi tombol menu, jadi ditutup lewat tap di luar, tombol di bawah menu, atau memilih menu
+document.addEventListener('click', (e) => {
+  const side = $('sidebar'); if (!side.classList.contains('open') || e.target.closest('#menuBtn')) return;
+  const inside = side.contains(e.target); if (inside && !e.target.closest('a, #collapse')) return;
+  side.classList.remove('open'); if (!inside) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 // di HP menu selalu penuh (laci geser); mode ringkas hanya untuk layar lebar
 const phone = matchMedia('(max-width: 860px)');
 const setSide = (c) => { $('app').classList.toggle('collapsed', c && !phone.matches); const t = c ? 'Tampilkan menu' : 'Sembunyikan menu'; $('collapse').title = t; $('collapse').setAttribute('aria-label', t); };
-$('collapse').onclick = () => { const c = !$('app').classList.contains('collapsed'); setSide(c); store.set('sideCollapsed', c); };
+$('collapse').onclick = () => { if (phone.matches) return; const c = !$('app').classList.contains('collapsed'); setSide(c); store.set('sideCollapsed', c); };
 setSide(!!store.get('sideCollapsed'));
 phone.addEventListener('change', () => setSide(!!store.get('sideCollapsed')));
 window.addEventListener('hashchange', () => S && route());
