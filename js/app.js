@@ -313,9 +313,23 @@ async function refreshData() {
   if (await Folder.permission(h, true)) await loadFolder(h);
 }
 // Pilih banyak file sekaligus (HP / browser tanpa akses folder). Menambah atau mengganti per jenis dan client; tidak mengosongkan data lain.
-async function loadPicked(files) {
-  banner(`Membaca ${files.length} file…`); await tick();
-  const c = Folder.classify(files.map((f) => ({ name: f.name, file: f }))), done = [], bad = [];
+// ZIP dibuka di browser ini (pustaka SheetJS); isinya diperlakukan seperti folder: Excel saja, sampai 1 tingkat subfolder di dalam folder yang di-zip.
+async function unzipExcel(zip) {
+  const z = XLSX.CFB.read(new Uint8Array(await zip.arrayBuffer()), { type: 'array' });
+  return z.FileIndex.flatMap((e, i) => {
+    const parts = z.FullPaths[i].split('/').slice(1), name = parts[parts.length - 1] || '';
+    if (!/\.(xlsx|xlsm|xls)$/i.test(name) || /^(~\$|\._)/.test(name) || parts.length > 3 || !e.content) return [];
+    return [new File([new Uint8Array(e.content)], name, { lastModified: e.mt ? +e.mt : zip.lastModified })];
+  });
+}
+async function loadPicked(picked) {
+  banner(`Membaca ${picked.length} file…`); await tick();
+  const files = [], done = [], bad = [];
+  for (const f of picked) {
+    if (!/\.zip$/i.test(f.name)) { files.push(f); continue; }
+    try { const x = await unzipExcel(f); if (!x.length) throw new Error('tidak ada Excel yang terbaca; ZIP berpassword tidak didukung'); files.push(...x); } catch (e) { bad.push(f.name + ' (' + e.message + ')'); }
+  }
+  const c = Folder.classify(files.map((f) => ({ name: f.name, file: f })));
   const jobs = [];
   ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (c[k] || []).forEach((f) => jobs.push([f, (x) => loadSAP(k, x)])));
   if (c.mrp) jobs.push([c.mrp, loadMRP]); if (c.ds) jobs.push([c.ds, loadDS]);
