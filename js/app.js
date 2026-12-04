@@ -99,7 +99,7 @@ document.addEventListener('click', (e) => {
 // di HP menu selalu penuh (laci geser); mode ringkas hanya untuk layar lebar
 const phone = matchMedia('(max-width: 860px)');
 const setSide = (c) => { $('app').classList.toggle('collapsed', c && !phone.matches); const t = c ? 'Tampilkan menu' : 'Sembunyikan menu'; $('collapse').title = t; $('collapse').setAttribute('aria-label', t); };
-$('collapse').onclick = () => { if (phone.matches) return; const c = !$('app').classList.contains('collapsed'); setSide(c); store.set('sideCollapsed', c); };
+$('collapse').onclick = () => { if (phone.matches) { $('sidebar').classList.remove('open'); return; } /* di HP tombol ini menutup menu */ const c = !$('app').classList.contains('collapsed'); setSide(c); store.set('sideCollapsed', c); };
 setSide(!!store.get('sideCollapsed'));
 phone.addEventListener('change', () => setSide(!!store.get('sideCollapsed')));
 window.addEventListener('hashchange', () => S && route());

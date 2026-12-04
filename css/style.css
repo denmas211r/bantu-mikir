@@ -55,7 +55,6 @@ input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px va
 
 /* ---------- Layout ---------- */
 .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .18s; }
-.app.collapsed { --side-w: 64px; }
 .sidebar { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; padding: 14px 10px; overflow: hidden; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand-title { color: #fff; font-weight: 600; line-height: 1.2; white-space: nowrap; } .brand-title small { display: block; color: var(--side-mute); font-weight: 400; font-size: 12px; }
@@ -70,9 +69,6 @@ input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px va
 .who { flex: 1; line-height: 1.25; overflow: hidden; } .who b { color: #fff; display: block; font-weight: 500; } .who small { color: var(--side-mute); }
 .side-btn { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border: 0; background: transparent; color: var(--side-ink); border-radius: var(--r-ctl); cursor: pointer; white-space: nowrap; }
 .side-btn:hover { background: var(--side-hover); color: #fff; } .side-btn svg { width: 18px; height: 18px; }
-.app.collapsed .brand-title, .app.collapsed .nav a span, .app.collapsed .nav-group, .app.collapsed .who, .app.collapsed .side-btn span { display: none; }
-.app.collapsed .nav-group { display: block; height: 10px; padding: 0; } .app.collapsed .nav a, .app.collapsed .side-btn { justify-content: center; padding: 0; }
-.app.collapsed .side-user { justify-content: center; } .app.collapsed .brand { justify-content: center; padding: 2px 0 14px; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 18px 28px 16px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .topbar h1 { font-size: 21px; font-weight: 700; } .topbar .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
@@ -184,7 +180,6 @@ table.plain tr:last-child td { border-bottom: 0; } .plain-wrap { border: 1px sol
   .app, .app.collapsed { grid-template-columns: 1fr; }
   .sidebar { position: fixed; left: 0; top: 0; width: 260px; z-index: 20; transform: translateX(-100%); transition: transform .18s; }
   .sidebar.open { transform: none; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35); }
-  .app.collapsed .brand-title, .app.collapsed .nav a span, .app.collapsed .who, .app.collapsed .side-btn span { display: initial; }
   .menu-btn { display: inline-grid; } .topbar { padding: 14px 16px; } .content { padding: 16px; }
   .bar-row { grid-template-columns: 110px minmax(0, 1fr); } .dt-tools .btn span { display: none; }
 }
@@ -290,14 +285,9 @@ table.kel-t tr.clickable { cursor: pointer; } table.kel-t tr.clickable:hover td 
 .dt th.num .th { padding-left: 6px; } .dt th.num[aria-sort=ascending] .th, .dt th.num[aria-sort=descending] .th { padding-left: 18px; }
 
 /* ---------- Sidebar diciutkan: tanpa judul grup, ikon rata tengah ---------- */
-.app.collapsed .nav-group { display: block; height: 0; padding: 0; margin: 10px 12px; font-size: 0; border-top: 1px solid rgba(255,255,255,.1); overflow: hidden; }
-.app.collapsed .nav-group:first-child { margin-top: 4px; border-top: 0; }
-.app.collapsed .nav a { width: 40px; margin: 0 auto; }
 .collapse-btn { width: 36px; height: 36px; padding: 0; justify-content: center; margin-left: 4px; }
 .collapse-btn svg { stroke-linecap: round; stroke-linejoin: round; }
-.app.collapsed .collapse-btn { margin: 0 auto; } .app.collapsed .collapse-btn .chev { transform: rotate(180deg); transform-origin: 14.75px 12px; }
 .top-f { margin-bottom: 10px; }
-.app.collapsed .side-foot { justify-items: center; } .app.collapsed .side-user { flex-direction: column; gap: 6px; padding: 4px 0; }
 
 /* ---------- Analisis ABC ---------- */
 .abc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 24px; margin-bottom: 8px; }
@@ -309,12 +299,7 @@ table.abc-m td.risk b { color: var(--bad); } table.abc-m td.on { background: var
 
 /* ---------- Sidebar: scrollbar tipis, mode ciut bersih ---------- */
 .nav { scrollbar-width: none; } .nav::-webkit-scrollbar { display: none; }
-.app.collapsed .nav-group { margin: 0; height: 12px; border: 0; }
-.app.collapsed .nav-group:first-child { height: 4px; }
-.app.collapsed .nav a { width: 40px; height: 40px; margin: 0 auto 2px; }
 .side-btn:focus { outline: none; } .side-btn:focus-visible { outline: 2px solid #8fb6ea; outline-offset: 1px; }
-.app.collapsed .sidebar { padding-left: 0; padding-right: 0; } .app.collapsed .brand { margin: 0 10px; }
-.app.collapsed .side-foot { margin: 0 10px; }
 .abc-grid { grid-template-columns: 1fr; gap: 18px; }
 .abc-ins { display: block; columns: 2 420px; column-gap: 32px; } .abc-ins li { break-inside: avoid; margin-bottom: 10px; }
 .st.wrap { white-space: normal; }
@@ -360,18 +345,7 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px;
 .avatar { width: 32px; height: 32px; }
 .side-user .icon-btn { width: 36px; height: 36px; margin-left: auto; }
 
-.app.collapsed .sidebar { padding: 14px 12px; }
 /* Mode ciut: semua item 40px, menempel di kiri (tidak dipusatkan), jadi tidak bergeser saat animasi */
-.app.collapsed .brand { justify-content: flex-start; padding: 2px 0 14px; }
-.app.collapsed .brand { margin: 0; }
-.app.collapsed .nav-group { height: 1px; margin: 10px 0; padding: 0; font-size: 0; color: transparent; border-top: 1px solid rgba(255,255,255,.1); overflow: hidden; }
-.app.collapsed .nav-group:first-child { height: 0; margin-top: 4px; border-top: 0; }
-.app.collapsed .nav a { width: 40px; height: 36px; margin: 0 0 2px; padding: 0; justify-content: center; }
-.app.collapsed .side-foot { justify-items: start; gap: 8px; margin: 0; }
-.app.collapsed .collapse-btn, .app.collapsed .side-btn { width: 40px; height: 36px; margin: 0; padding: 0; justify-content: center; }
-.app.collapsed .side-user { flex-direction: column; align-items: flex-start; gap: 8px; padding: 0; width: 40px; }
-.app.collapsed .side-user .avatar { margin-left: 4px; }
-.app.collapsed .side-user .icon-btn { width: 40px; height: 36px; margin: 0; }
 
 /* Penjelasan hitungan MRP per material */
 .calc { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--brand-soft); }
@@ -424,7 +398,6 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px;
 .side-help { display: flex; gap: 2px; margin-left: auto; }
 .side-help .side-btn { width: 36px; padding: 0; justify-content: center; }
 .side-help .side-btn.on { background: var(--side-hover); color: #fff; box-shadow: inset 0 -2px 0 #8fb6ea; }
-.app.collapsed .side-tools { flex-direction: column; } .app.collapsed .side-help { flex-direction: column; margin: 0; }
 .info-i { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 2px; border-radius: 50%; font-size: 12px; line-height: 1; color: var(--brand); cursor: help; vertical-align: 1px; }
 .info-i:hover, .info-i:focus-visible { background: var(--brand-soft); outline: none; }
 

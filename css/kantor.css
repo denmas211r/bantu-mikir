@@ -15,7 +15,6 @@
 .side-btn:hover { background: var(--side-hover); color: var(--ink); }
 .side-tools { display: flex; align-items: center; gap: 2px; }
 .avatar { background: var(--side-on); color: var(--brand); }
-.app.collapsed .nav a { margin: 0 auto 2px; padding: 0; } .app.collapsed .nav-group { height: 8px; }
 .login { background: var(--bg); } .login-card { border: 1px solid var(--line); }
 
 /* Topbar */
@@ -395,6 +394,45 @@ table.t td.uom-beda { background: #fff8de; }
 .km-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; margin-top: 8px; }
 .km-f { width: 120px; font-size: 12px; padding: 3px 6px; } .km-f.bad { outline: 2px solid #c0392b; }
 .km-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; } .km-note .uom-flag { margin: 0; }
+
+/* ---------- Sidebar (satu blok; menggantikan aturan lama yang bertumpuk) ----------
+   Ikon selalu di posisi yang sama (tengah kolom 40px), jadi saat menciut hanya lebar kolom dan label yang berubah. */
+:root { --side-w: 236px; --side-t: .26s; --side-ease: cubic-bezier(.32, .72, 0, 1); }
+.app { grid-template-columns: var(--side-w) minmax(0, 1fr); transition: grid-template-columns var(--side-t) var(--side-ease); }
+.app.collapsed { --side-w: 64px; }
+#app .sidebar { padding: 0 12px; border-right: 1px solid var(--line); overflow: hidden; }
+#app .brand { display: flex; align-items: center; gap: 12px; height: 60px; margin: 0; padding: 0 2px; border-bottom: 1px solid var(--line); flex: none; }
+#app .brand .logo { flex: none; width: 36px; height: 36px; }
+#app .brand-title, #app .nav a span, #app .who { opacity: 1; transition: opacity .16s ease; }
+#app .nav { padding: 8px 0 12px; overflow-x: hidden; }
+#app .nav-group { position: relative; height: 34px; margin: 0; padding: 14px 12px 4px; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; transition: height var(--side-t) var(--side-ease), color .16s ease; }
+#app .nav-group::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1px solid var(--line); opacity: 0; transition: opacity .16s ease; }
+#app .nav a { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; margin: 0 0 2px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+#app .nav a svg { width: 16px; height: 16px; flex: none; }
+#app .side-foot { display: grid; gap: 6px; margin: 0; padding: 10px 0 12px; border-top: 1px solid var(--line); }
+#app .side-tools { display: flex; align-items: center; gap: 4px; }
+#app .collapse-btn, #app .side-btn { flex: none; width: 40px; height: 36px; margin: 0; padding: 0; justify-content: center; }
+#app .side-help { display: flex; gap: 2px; margin-left: auto; } #app .side-help .side-btn { width: 36px; }
+#app .side-user { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+#app .side-user .avatar { margin: 0; } #app .who { flex: 1; min-width: 0; } #app .side-user .icon-btn { width: 36px; height: 36px; margin-left: auto; }
+#app .collapse-btn .chev { transition: transform var(--side-t) var(--side-ease); transform-origin: 14.75px 12px; }
+@media (min-width: 861px) {
+  #app.collapsed .brand-title, #app.collapsed .nav a span, #app.collapsed .who { opacity: 0; pointer-events: none; }
+  #app.collapsed .nav-group { height: 14px; color: transparent; } #app.collapsed .nav-group::after { opacity: 1; }
+  #app.collapsed .side-tools { flex-direction: column; align-items: flex-start; } #app.collapsed .side-help { flex-direction: column; margin: 0; }
+  #app.collapsed .side-user { flex-direction: column; align-items: flex-start; gap: 6px; } #app.collapsed .who { display: none; } #app.collapsed .side-user .icon-btn { margin: 0; width: 40px; }
+  #app.collapsed .collapse-btn .chev { transform: rotate(180deg); }
+  #app.collapsed .side-user { padding: 0; } #app.collapsed .side-user .avatar { margin-left: 4px; } #app.collapsed .side-help .side-btn { width: 40px; }
+}
+/* HP: menu meluncur dari kiri, latar gelap memudar bersama gerakannya */
+@media (max-width: 860px) {
+  #app.app, #app.app.collapsed { grid-template-columns: 1fr; transition: none; }
+  #app .sidebar { position: fixed; inset: 0 auto 0 0; width: min(284px, 88vw); height: 100dvh; z-index: 30; overflow-y: auto; transform: translateX(-100%); visibility: hidden; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0);
+    transition: transform var(--side-t) var(--side-ease), box-shadow var(--side-t) ease, visibility 0s linear var(--side-t); }
+  #app .sidebar.open { transform: none; visibility: visible; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35), 0 10px 40px rgba(0, 0, 0, .2);
+    transition: transform var(--side-t) var(--side-ease), box-shadow var(--side-t) ease, visibility 0s; }
+}
+@media (prefers-reduced-motion: reduce) { .app, #app .sidebar, #app .nav-group, #app .brand-title, #app .nav a span, #app .who, #app .collapse-btn .chev { transition: none !important; } }
 
 /* ---------- HP (harus paling bawah agar menang) ---------- */
 @media (max-width: 760px) {
