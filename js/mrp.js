@@ -68,7 +68,12 @@
     const P = Object.assign({}, TKO_DEFAULT, opt.tko || {});
     const u = (r.usageAll || []).map((v) => Math.abs(v || 0));
     const win = u.slice(-P.amuMonths);
-    const { aging, since } = agingTKO(u);
+    let { aging, since } = agingTKO(u);
+    if (r.nowYM != null) { // aging dari gerakan keluar terakhir (MB51, termasuk GI proyek) atau pemakaian histori, mana yang lebih baru, dihitung sampai bulan ini
+      let li = -1; for (let i = u.length - 1; i >= 0; i--) if (u[i]) { li = i; break; }
+      const l = Math.max(li >= 0 && r.endYM != null ? r.endYM - (u.length - 1 - li) : -1, r.lastExtYM != null ? r.lastExtYM : -1);
+      since = l >= 0 ? Math.max(0, r.nowYM - l) : Infinity; aging = since < 12 ? 'FS' : since < 24 ? 'MD' : since < 60 ? 'SP' : 'DS';
+    }
     const amuHist = win.reduce((a, b) => a + b, 0) / (P.amuDivisor || P.amuMonths); // amuDivisor: histori pendek (MB51) dibagi jumlah bulan sebenarnya
     const sdmi = stdev(win);
     const amu = amuHist;
@@ -163,7 +168,7 @@
       const k = r.material + '|' + r.plant; sumAvg.set(k, (sumAvg.get(k) || 0) + r.usage36.reduce((x, y) => x + y, 0) / 36);
       const prev = dupUsage.get(k); dupUsage.set(k, prev ? prev.map((v, i) => v + (r.usageAll[i] || 0)) : r.usageAll.slice());
     });
-    const out = new Map();
+    const out = new Map(), L = wbData.monthLabels || [], endYM = L.length ? (() => { const [y, m] = String(L[L.length - 1]).split('-').map(Number); return (2000 + y) * 12 + m - 1; })() : null;
     for (let r of rows) {
       const key = r.material + '|' + r.plant;
       if (out.has(key)) continue; // baris duplikat → satu hasil (AMU sudah dijumlah)
@@ -178,7 +183,7 @@
       const ex = calc({ usage36: r.usage36, amuSum: sumAvg.get(key), lt: ltv, hasContract: hc, stock, ospo: r.ospo, mb25: r.mb25 }, opt);
       // histori bulanan digabung untuk baris duplikat Material+Plant
       const usageAll = (dupUsage.get(key) || r.usageAll);
-      const tk = calcTKO({ usageAll, lt: ltv, hasContract: hc, cat, desc: r.desc, chem: opt.chemFn ? opt.chemFn(r.material) : false, histShort: !!wbData.histShort, stock, ospo: r.ospo, mb25: r.mb25, critical: opt.criticalSet ? opt.criticalSet.has(key) : false }, opt);
+      const tk = calcTKO({ nowYM: opt.nowYM, endYM, lastExtYM: opt.lastUseMap ? opt.lastUseMap.get(r.plant + '|' + r.material) : null, usageAll, lt: ltv, hasContract: hc, cat, desc: r.desc, chem: opt.chemFn ? opt.chemFn(r.material) : false, histShort: !!wbData.histShort, stock, ospo: r.ospo, mb25: r.mb25, critical: opt.criticalSet ? opt.criticalSet.has(key) : false }, opt);
       ex.method = 'excel';
       const res = opt.method === 'excel' ? ex : tk;
       out.set(key, Object.assign({ key, material: r.material, plant: r.plant, kimap: r.kimap, desc: r.desc, uom: r.uom, field: r.field, cat,

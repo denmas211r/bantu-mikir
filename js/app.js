@@ -65,7 +65,7 @@ async function startSession(user, role, key, raw) {
   await Cache.init(raw);
   const data = await Vault.decryptJSON(key, await (await fetch('data/data.enc.json', { cache: 'no-store' })).json());
   S = { role, data, user, mb52: null, mrpWB: null, mrpRes: null, mrp: null,
-    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3 }, store.get('settings') || {}), mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
+    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3, useRes: true }, store.get('settings') || {}), mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
   I18N.set(S.set.lang); $('login').hidden = true; $('app').hidden = false;
   $('whoName').textContent = S.user; $('whoRole').textContent = role; $('avatar').textContent = S.user[0].toUpperCase();
   buildNav(); route(); initFolder();
@@ -128,6 +128,7 @@ function route() {
   if (S.rawG) { S.rawG.destroy(); S.rawG = null; S.rawTok = (S.rawTok || 0) + 1; }
   G.cleanup(); if (window.MP) MP.zonaHook = null;
   (PAGES[r[0]] || soon)(r);
+  if (r[0] === 'control') resToggle();
   mountTables(); G.cleanup();
 }
 
@@ -139,7 +140,7 @@ function recompute() {
   // stok MRP = unrestricted ZNORMAL (valuation type lain dan in transit tidak dihitung)
   const stockMap = S.mb52 ? new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i.sohNormal != null ? i.sohNormal : i.soh])) : null;
   const pickOf = (wk) => (S.me3n ? (S.me3n.pickWK && S.me3n.pickWK[wk]) || new Map() : null);
-  const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: S.mb25 ? S.mb25.open : null, chemFn: Master.isChemMG };
+  const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: resMapMRP(), lastUseMap: outUseMap(), nowYM: new Date().getFullYear() * 12 + new Date().getMonth(), chemFn: Master.isChemMG };
   const res = new Map(); S.mrpWB_PHE = null;
   // SAP (MB51) jadi sumber utama histori PEP; bulan yang tidak tercakup MB51 tetap dari file MRP
   S.mrpPEP = S.mrpWB;
@@ -170,14 +171,28 @@ function recompute() {
 // bukan aging bawaan MRP. Material klasifikasi Project yang belum pernah terpakai = 'PJ' (bukan dead stock).
 // Aging bawaan MRP disimpan di r.agingMRP; kelas MRO/Project dari kolom Cat MRP di r.kelasMat.
 const OUT_MT = new Set(['221', '949']); // GI ke network/proyek: dikeluarkan dari pemakaian MRP, tapi tetap pemakaian nyata
-function betterAging(res) {
-  const lastUse = new Map(), nm = (v) => Number(v) || 0;
+// Bulan terakhir ada gerakan keluar (Own Use + GI proyek/network) per Plant|Material dari MB51; dipakai aging di MRP dan di tabel
+function outUseMap() {
+  const lastUse = new Map();
   if (S.mb51 && S.mb51.moves) for (const m of S.mb51.moves) {
-    if (!m.date || !m.material || nm(m.qty) >= 0) continue; // hanya gerakan keluar
+    if (!m.date || !m.material || !(Number(m.qty) < 0)) continue; // hanya gerakan keluar
     if (!(m.cat === 'Own Use' || OUT_MT.has(String(m.mt)))) continue;
     const k = m.plant + '|' + m.material, ym = m.date.getFullYear() * 12 + m.date.getMonth();
     if (!(lastUse.get(k) >= ym)) lastUse.set(k, ym);
   }
+  return lastUse;
+}
+// Reservasi untuk MRP: hanya yang masih terbuka dan tanggal kebutuhannya 2026 ke atas. Opsi di Pengaturan atau toolbar Material Control: useRes = false berarti reservasi tidak dihitung.
+const RES_FROM_YEAR = 2026;
+function resMapMRP() {
+  if (S.set.useRes === false) return new Map();
+  if (!S.mb25) return null;
+  const m = new Map();
+  S.mb25.lines.forEach((l) => { if (!resvOpen(l) || !l.material || (l.reqDate && l.reqDate.getFullYear() < RES_FROM_YEAR)) return; const k = l.material + '|' + l.plant; m.set(k, (m.get(k) || 0) + l.diff); });
+  return m;
+}
+function betterAging(res) {
+  const lastUse = outUseMap();
   const now = new Date(), nowYM = now.getFullYear() * 12 + now.getMonth();
   const wbOf = (r) => (r.wk === 'PHE' ? S.mrpWB_PHE : S.mrpPEP || S.mrpWB);
   res.forEach((r) => {
@@ -211,6 +226,11 @@ function activeItems() {
   return [];
 }
 
+// Checkbox: hitung reservasi (MB25) di MRP atau tidak
+function resToggle() {
+  $('pageActions').insertAdjacentHTML('afterbegin', `<label class="chk" title="Reservasi terbuka dengan tanggal kebutuhan 2026 ke atas. Bila tidak dicentang, reservasi tidak mengurangi stok dan tidak menambah To Order."><input type="checkbox" id="resChk" ${S.set.useRes === false ? '' : 'checked'}> Hitung reservasi (MB25)</label>`);
+  $('resChk').onchange = (e) => { S.set.useRes = e.target.checked; store.set('settings', S.set); recompute(); route(); };
+}
 // Switch MRP per WK (client 100 = WK PEP, 180 = WK PHE)
 const mrpWKs = () => { const w = new Set(S.mrpRes ? [...S.mrpRes.values()].map((r) => r.wk) : []); return WK_ORDER.filter((x) => w.has(x)); };
 function mrpSwitch() {

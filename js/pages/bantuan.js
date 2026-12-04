@@ -76,6 +76,7 @@ PAGES.pengaturan = function () {
       <div class="params" style="margin-top:8px"><label>Bulan<span><input type="month" id="kmMon"></span></label><label>Kurs (Rp per USD)<span><input type="number" id="kmVal" min="1" step="1" placeholder="mis. 16250"></span></label><label>&nbsp;<span><button type="button" class="btn primary" id="kmAdd">Tambah / ubah</button></span></label></div>
       <div id="kmList" style="margin-top:10px"></div></section>
     <section class="panel"><div class="panel-h"><h2>Metode perhitungan MRP</h2></div>
+      <label class="chk" style="display:block;margin-bottom:10px"><input type="checkbox" id="useRes" ${S.set.useRes === false ? '' : 'checked'}> Hitung reservasi (MB25) di MRP <span class="muted">(hanya reservasi terbuka bertanggal 2026 ke atas)</span></label>
       <div class="radios">${Object.entries(METHOD).map(([k, t]) => `<label class="radio"><input type="radio" name="method" value="${k}" ${S.set.method === k ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
       ${S.set.method === 'tko' ? `<div class="params" style="margin-top:12px">${TKO_FIELDS.map(([k, t, u]) => `<label>${esc(t)} <span class="muted">(${u})</span><span><input type="number" step="0.5" min="0" data-k="${k}" value="${P(k)}"></span></label>`).join('')}
         <label>Rumus Max untuk maintenance<span><select data-s="maxFormula">${[['A', 'A: 2 × AMU × T + SS'], ['B', 'B: AMU × T + 2 × SS'], ['C', 'C: ROP + n × AMU'], ['BC', 'B untuk kontrak, C tanpa kontrak']].map(([v, t]) => `<option value="${v}" ${P('maxFormula') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></label>
@@ -96,6 +97,7 @@ PAGES.pengaturan = function () {
   $('kmAdd').onclick = () => { const m = $('kmMon').value, v = parseFloat($('kmVal').value); if (!m || !(v > 0)) return; S.set.kursMonthly = Object.assign({}, S.set.kursMonthly, { [m]: v }); store.set('settings', S.set); $('kmVal').value = ''; kmDraw(); };
   kmDraw();
   $('kurs').onchange = () => { const v = parseFloat($('kurs').value); if (v > 0) { S.set.kurs = v; saveSet(); } };
+  $('useRes').onchange = (e) => { S.set.useRes = e.target.checked; saveSet(); };
   document.querySelectorAll('input[name=method]').forEach((r) => (r.onchange = () => { S.set.method = r.value; saveSet(); route(); }));
   document.querySelectorAll('.params input[data-k]').forEach((i) => (i.onchange = () => { const v = parseFloat(i.value); if (isFinite(v) && v >= 0) { S.set.tko[i.dataset.k] = v; saveSet(); } }));
   document.querySelectorAll('.params select[data-s]').forEach((i) => (i.onchange = () => { S.set.tko[i.dataset.s] = i.dataset.s === 'mdAsFS' ? i.value === '1' : i.value; saveSet(); }));
