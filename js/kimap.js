@@ -36,7 +36,7 @@
     (pilih || []).forEach((p) => {
       const hit = peta.filter((r) => r.lama === p.lama && r.baru === p.baru);
       if (hit.length) hit.forEach((r) => { r.pakai = true; r.manual = true; if (p.f > 0) r.f = p.f; });
-      else peta.push({ lama: p.lama, baru: p.baru, plant: '', ul: p.ul || '', ub: p.ub || '', faktor: null, pakai: true, manual: true, f: p.f > 0 ? p.f : p.ul && p.ub && p.ul !== p.ub ? null : 1, alasan: 'Dipilih di web', sumber: 'Pilihan di web', desk: '' });
+      else peta.push({ lama: p.lama, baru: p.baru, plant: p.plant || '', ul: p.ul || '', ub: p.ub || '', faktor: null, pakai: true, manual: true, f: p.f > 0 ? p.f : p.ul && p.ub && p.ul !== p.ub ? null : 1, alasan: 'Dipilih di web', sumber: 'Pilihan di web', desk: '' });
     });
     const dipilih = peta.filter((r) => r.manual);
     peta = peta.filter((r) => r.manual || !dipilih.some((c) => c.lama === r.lama && c.plant === r.plant));

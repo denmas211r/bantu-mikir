@@ -388,7 +388,12 @@ table.t.tl .evs { display: block; margin-top: 2px; }
 /* migrasi KIMAP: tanda konversi satuan */
 .uom-flag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; background: #fff0c2; color: #7a4a00; font-size: 11px; font-style: normal; font-weight: 600; line-height: 17px; white-space: nowrap; }
 table.t td.uom-beda { background: #fff8de; }
-.km-item { display: inline-flex; align-items: center; gap: 4px; } .km-f { width: 110px; font-size: 12px; padding: 2px 6px; } .km-f.bad { outline: 2px solid #c0392b; }
+.km-box { border: 1px solid var(--line, #e4e0da); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--card, transparent); }
+.km-h { font-weight: 600; font-size: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; } .km-h small { font-weight: 400; color: var(--ink-3, #777); font-size: 12px; }
+.km-t { width: 100%; border-collapse: collapse; font-size: 13px; } .km-t th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-3, #777); padding: 3px 8px 3px 0; } .km-t td { padding: 5px 8px 5px 0; border-top: 1px solid var(--line, #eee); vertical-align: middle; }
+.km-t small { display: block; color: var(--ink-3, #777); font-size: 11px; } .km-t .km-role { display: block; } .km-t input[type=checkbox] { width: 16px; height: 16px; }
+.km-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; margin-top: 8px; }
+.km-f { width: 120px; font-size: 12px; padding: 3px 6px; } .km-f.bad { outline: 2px solid #c0392b; }
 .km-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; } .km-note .uom-flag { margin: 0; }
 
 /* ---------- HP (harus paling bawah agar menang) ---------- */
