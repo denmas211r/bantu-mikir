@@ -141,7 +141,10 @@ function recompute() {
   const pickOf = (wk) => (S.me3n ? (S.me3n.pickWK && S.me3n.pickWK[wk]) || new Map() : null);
   const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: S.mb25 ? S.mb25.open : null, chemFn: Master.isChemMG };
   const res = new Map(); S.mrpWB_PHE = null;
-  if (S.mrpWB) MRP.run(S.mrpWB, Object.assign({}, common, { method: S.set.method, contractPick: pickOf('PEP') })).forEach((v, k) => res.set(k, v));
+  // SAP (MB51) jadi sumber utama histori PEP; bulan yang tidak tercakup MB51 tetap dari file MRP
+  S.mrpPEP = S.mrpWB;
+  if (S.mrpWB && S.mb51 && S.mb51.moves) { const mv = S.mb51.moves.filter((m) => wkOfPlant(m.plant) === 'PEP'); if (mv.length) S.mrpPEP = MRP.overlayMB51(S.mrpWB, mv, Master.isMrpUsage, S.set.pheLT || 3); }
+  if (S.mrpPEP) MRP.run(S.mrpPEP, Object.assign({}, common, { method: S.set.method, contractPick: pickOf('PEP') })).forEach((v, k) => res.set(k, v));
   const pheStock = S.raw.mb52 && S.raw.mb52.PHE;
   if (pheStock) {
     const wb = (S.mrpWB_PHE = MRP.fromMoves({ items: pheStock.items, moves: (S.raw.mb51 && S.raw.mb51.PHE && S.raw.mb51.PHE.moves) || [], ltMaster: S.mrpWB ? S.mrpWB.lt : null,
@@ -176,7 +179,7 @@ function betterAging(res) {
     if (!(lastUse.get(k) >= ym)) lastUse.set(k, ym);
   }
   const now = new Date(), nowYM = now.getFullYear() * 12 + now.getMonth();
-  const wbOf = (r) => (r.wk === 'PHE' ? S.mrpWB_PHE : S.mrpWB);
+  const wbOf = (r) => (r.wk === 'PHE' ? S.mrpWB_PHE : S.mrpPEP || S.mrpWB);
   res.forEach((r) => {
     r.agingMRP = r.aging; r.kelasMat = /project/i.test(r.cat || '') ? 'Project' : r.cat ? 'MRO' : '';
     let last = lastUse.get(r.plant + '|' + r.material) ?? -1;

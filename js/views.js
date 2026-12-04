@@ -16,8 +16,8 @@
     });
     if (S.mrpRes) for (const r of S.mrpRes.values()) { const o = g(r.material); o.desc = o.desc || r.desc; o.uom = o.uom || r.uom; o.mrp.set(r.plant, r); if (r.contract && !o.contract) o.contract = r.contract; }
     // pemakaian bulanan per WK (PEP dari file MRP, PHE dari MB51)
-    const labels = { PEP: S.mrpWB ? S.mrpWB.monthLabels : [], PHE: S.mrpWB_PHE ? S.mrpWB_PHE.monthLabels : [] };
-    [[S.mrpWB, 'PEP'], [S.mrpWB_PHE, 'PHE']].forEach(([wb, wk]) => wb && wb.rows.forEach((r) => { const o = map.get(r.material); if (!o) return; o.useWK = o.useWK || {};
+    const pep = S.mrpPEP || S.mrpWB, labels = { PEP: pep ? pep.monthLabels : [], PHE: S.mrpWB_PHE ? S.mrpWB_PHE.monthLabels : [] };
+    [[pep, 'PEP'], [S.mrpWB_PHE, 'PHE']].forEach(([wb, wk]) => wb && wb.rows.forEach((r) => { const o = map.get(r.material); if (!o) return; o.useWK = o.useWK || {};
       const u = o.useWK[wk] || (o.useWK[wk] = new Array(labels[wk].length).fill(0)); r.usageAll.forEach((v, k) => (u[k] += Math.abs(v || 0))); }));
     if (S.me3n) map.forEach((o, m) => { if (!o.contract && S.me3n.pick.has(m)) o.contract = S.me3n.pick.get(m); });
     map.forEach((o) => {

@@ -216,6 +216,27 @@
       monthsSpan: span, histShort: span < 12, usageMoves: use.length };
   }
 
-  root.MRP = { fromMoves,  calc, calcTKO, agingTKO, TKO_DEFAULT, parseWorkbook, run, agingOf, roundup };
+  // SAP sebagai sumber utama histori (WK PEP): bulan yang tercakup MB51 memakai pemakaian MB51, bulan yang lebih tua tetap dari file MRP (Excel).
+  // Bulan pertama MB51 yang tanggal awalnya lewat tanggal 7 dianggap belum penuh, jadi tidak dipakai.
+  function overlayMB51(wb, moves, isUsage, ltDefault = 3) {
+    const ok = moves.filter((m) => m.date); if (!wb.monthLabels.length || !ok.length) return wb;
+    const key = (d) => d.getFullYear() * 12 + d.getMonth(), lk = (l) => { const [y, mo] = String(l).split('-').map(Number); return (2000 + y) * 12 + mo - 1; };
+    const lab = (k) => String((Math.floor(k / 12)) % 100).padStart(2, '0') + '-' + String((k % 12) + 1).padStart(2, '0');
+    let min = ok[0].date, max = ok[0].date; ok.forEach((m) => { if (m.date < min) min = m.date; if (m.date > max) max = m.date; });
+    const k0 = key(min) + (min.getDate() > 7 ? 1 : 0), k1 = key(max); if (k0 > k1) return wb;
+    const labels = wb.monthLabels.slice(); let last = lk(labels[labels.length - 1]); while (last < k1) { last++; labels.push(lab(last)); }
+    const base = last - labels.length + 1, at = (k) => k - base, pad = labels.length - wb.monthLabels.length;
+    const rows = new Map(), lt = new Map(wb.lt);
+    wb.rows.forEach((r, n) => { const k = r.material + '|' + r.plant, u = r.usageAll.concat(new Array(pad).fill(0)); for (let q = k0; q <= k1; q++) u[at(q)] = 0; rows.set(k + '#' + n, Object.assign({}, r, { usageAll: u })); });
+    const head = new Map(); rows.forEach((r, id) => { const k = id.split('#')[0]; if (!head.has(k)) head.set(k, r); });
+    let used = 0; const skip = new Set();
+    moves.forEach((m) => { if (!m.date || !m.material || !isUsage(m)) return; const q = key(m.date); if (q < k0 || q > k1) return; const k = m.material + '|' + m.plant; let r = head.get(k);
+      if (!r) { skip.add(k); return; } // material yang belum ada di file MRP tidak ditambah (belum punya lead time dan kontrak)
+      r.usageAll[at(q)] += -(m.qty || 0); used++; });
+    const out = [...rows.values()]; out.forEach((r) => { r.usageAll = r.usageAll.map((v, i) => (i >= at(k0) && i <= at(k1) ? Math.max(0, v) : v)); r.usage36 = new Array(Math.max(0, 36 - r.usageAll.length)).fill(0).concat(r.usageAll.slice(-36)); });
+    return Object.assign({}, wb, { rows: out, lt, monthLabels: labels, window: [labels[Math.max(0, labels.length - 36)], labels[labels.length - 1]], sap: { dari: lab(k0), sampai: lab(k1), baris: used, tanpaMRP: skip.size } });
+  }
+
+  root.MRP = { fromMoves, overlayMB51, calc, calcTKO, agingTKO, TKO_DEFAULT, parseWorkbook, run, agingOf, roundup };
   if (typeof module !== 'undefined') module.exports = root.MRP;
 })(typeof window !== 'undefined' ? window : globalThis);
