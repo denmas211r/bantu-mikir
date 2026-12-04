@@ -157,9 +157,16 @@
     });
     const tidak = new Set(M.tidak.map((t) => t.code + '|' + t.plant));
     M.tidak.forEach((t) => out.push({ lama: t.code, baru: '', plant: t.plant, desc: desc.get(t.code) || t.desk, ul: uom.get(t.code) || '', ub: '', f: null, tipe: 'tidak', alasan: t.alasan, sumber: 'Tidak Migrasi', stok: stock.has(t.code + '|' + t.plant) ? stock.get(t.code + '|' + t.plant) : null }));
-    // kode lama = 10 karakter diawali huruf; berstok di MB52 tetapi tidak ada di peta maupun daftar tidak migrasi
-    stock.forEach((q, k) => { const [c, p] = k.split('|'); if (!p || !q || !/^[A-Z][A-Z0-9]{9}$/.test(c) || M.by.has(c + '|' + p) || M.by.has(c + '|') || tidak.has(c + '|' + p)) return;
-      out.push({ lama: c, baru: '', plant: p, desc: desc.get(c) || '', ul: uom.get(c) || '', ub: '', f: null, tipe: 'belum', alasan: M.alias.has(c) ? 'ada pasangan untuk plant lain' : '', sumber: 'MB52', stok: q }); });
+    // kode lama = 10 karakter diawali huruf; dipakai di data (stok MB52, histori MRP, MB51, PO ME2N) tetapi tidak ada di peta maupun daftar tidak migrasi
+    const isOld = (c) => /^[A-Z][A-Z0-9]{9}$/.test(c), miss = new Map();
+    const seen = (c, p, src, o) => { c = String(c || '').toUpperCase(); p = String(p || '').toUpperCase(); if (!c || !p || !isOld(c) || M.by.has(c + '|' + p) || M.by.has(c + '|') || tidak.has(c + '|' + p)) return;
+      const k = c + '|' + p, e = miss.get(k) || miss.set(k, { c, p, src: new Set(), stok: 0, pakai: 0, desc: '', uom: '' }).get(k); e.src.add(src); e.stok += o.stok || 0; e.pakai += o.pakai || 0; e.desc = e.desc || o.desc || ''; e.uom = e.uom || o.uom || ''; };
+    stock.forEach((q, k) => { const [c, p] = k.split('|'); if (p && q) seen(c, p, 'MB52', { stok: q, desc: desc.get(c), uom: uom.get(c) }); });
+    const code = (r) => (r._asli ? r._asli.material : r.material);
+    if (S.mrpWB) (S.mrpWB.asli || S.mrpWB.rows).forEach((r) => { const u = (r.usage36 || []).reduce((a, b) => a + Math.abs(b || 0), 0); if (u || r.stock || r.ospo) seen(code(r), r.plant, 'MRP', { pakai: u, desc: r.desc, uom: r.uom }); });
+    if (S.mb51 && S.mb51.moves) S.mb51.moves.forEach((m) => seen(code(m), m.plant, 'MB51', { desc: m.desc }));
+    if (S.me2n) S.me2n.lines.forEach((l) => { if (!l.deleted && l.openQty > 0) seen(code(l), l.plant, 'ME2N', { desc: l.desc }); });
+    miss.forEach((e) => out.push({ lama: e.c, baru: '', plant: e.p, desc: e.desc, ul: e.uom, ub: '', f: null, tipe: 'belum', alasan: M.alias.has(e.c) ? 'ada pasangan untuk plant lain' : '', sumber: [...e.src].join(', '), stok: e.stok || null, pakai: e.pakai || null }));
     return out;
   };
 
