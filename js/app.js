@@ -65,7 +65,7 @@ async function startSession(user, role, key, raw) {
   await Cache.init(raw);
   const data = await Vault.decryptJSON(key, await (await fetch('data/data.enc.json', { cache: 'no-store' })).json());
   S = { role, data, user, mb52: null, mrpWB: null, mrpRes: null, mrp: null,
-    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3, useRes: true }, store.get('settings') || {}), mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
+    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3, useRes: true }, store.get('settings') || {}), kimapPilih: store.get('kimapPilih') || [], mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
   I18N.set(S.set.lang); $('login').hidden = true; $('app').hidden = false;
   $('whoName').textContent = S.user; $('whoRole').textContent = role; $('avatar').textContent = S.user[0].toUpperCase();
   buildNav(); route(); initFolder();
@@ -134,6 +134,8 @@ function route() {
 
 // ---------- Hitung ulang semua (MB52 + MRP + pengaturan) ----------
 // MRP per WK: PEP dari file MRP; PHE dihitung dari MB52 + MB51 client 180 (sementara, sampai file MRP PHE dibuat)
+// Pilihan penggabungan KIMAP dari pop-up material (browser ini saja): bangun ulang peta lalu hitung ulang
+window.kimapSetPilih = (list) => { S.kimapPilih = list; store.set('kimapPilih', list); if (S.kimapRaw) S.kimap = KM.build(S.kimapRaw, list); recompute(); };
 function recompute() {
   KM.apply(S); // KIMAP lama -> baru, sebelum semua hitungan (aman diulang)
   S.ver = (S.ver || 0) + 1;
@@ -316,7 +318,7 @@ async function loadSAP(k, file) {
   if (k === 'mb52') { S.plantWK = new Map(); S.mb52.items.forEach((i) => S.plantWK.set(i.plant, i.wk)); }
 }
 const loadMB52 = (f) => loadSAP('mb52', f), loadME3N = (f) => loadSAP('me3n', f), loadME2N = (f) => loadSAP('me2n', f), loadMB51 = (f) => loadSAP('mb51', f), loadMB25 = (f) => loadSAP('mb25', f);
-async function loadPeta(file) { S.kimap = KM.build(await parseFile('peta', file, (b) => KM.parse(XLSX, b))); srcMark('peta', file, 'PEP'); }
+async function loadPeta(file) { S.kimapRaw = await parseFile('peta', file, (b) => KM.parse(XLSX, b)); S.kimap = KM.build(S.kimapRaw, S.kimapPilih); srcMark('peta', file, 'PEP'); }
 async function loadDS(file) { S.ds = await parseFile('ds', file, (b) => DS.parseDS(XLSX, b)); S.ver = (S.ver || 0) + 1; srcMark('ds', file); }
 async function loadMRP(file) { S.mrpWB = await parseFile('mrp', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
 function srcMark(k, file, wk = '') { S.src[k] = S.src[k] || {}; const key = k === 'mb51' ? wk + '|' + file.name : wk || '-'; S.src[k][key] = { name: file.name, at: new Date(), wk }; }
@@ -370,7 +372,7 @@ async function loadFolder(h) {
   const log = []; loadStat.hit = loadStat.read = 0; Cache.resetUsed(); const t0 = performance.now();
   try {
     const c = Folder.classify(await Folder.listExcel(h));
-    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; S.kimap = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
+    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; S.kimap = null; S.kimapRaw = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
     for (const k of ['mb52', 'me3n', 'me2n', 'mb51', 'mb25']) for (const f of c[k] || []) { await tick(); await loadSAP(k, f.file); log.push(f.name); }
     if (c.mrp) { await tick(); await loadMRP(c.mrp.file); log.push(c.mrp.name); }
     if (c.peta) { await tick(); try { await loadPeta(c.peta.file); log.push(c.peta.name); } catch (e) { log.push('Gagal: ' + c.peta.name + ' (' + e.message + ')'); } }

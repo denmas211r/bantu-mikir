@@ -27,10 +27,19 @@
     };
   };
 
-  KM.build = (parsed) => {
+  // pilih = pilihan Digi di pop-up material (disimpan di browser): [{lama, baru, f, ul, ub}]. Pasangan yang dipilih dipakai walau di file berstatus periksa,
+  // dan menyingkirkan pasangan lain untuk kode lama + plant yang sama.
+  KM.build = (parsed, pilih) => {
     const fk = new Map(parsed.faktor), by = new Map(), alias = new Map();
     const link = (a, b) => (alias.get(a) || alias.set(a, new Set()).get(a)).add(b);
-    const peta = parsed.peta.map((r) => Object.assign({}, r, { f: r.faktor || fk.get(r.ul + '>' + r.ub) || (r.ul === r.ub ? 1 : null) }));
+    let peta = parsed.peta.map((r) => Object.assign({}, r, { f: r.faktor || fk.get(r.ul + '>' + r.ub) || (r.ul === r.ub ? 1 : null) }));
+    (pilih || []).forEach((p) => {
+      const hit = peta.filter((r) => r.lama === p.lama && r.baru === p.baru);
+      if (hit.length) hit.forEach((r) => { r.pakai = true; r.manual = true; if (p.f > 0) r.f = p.f; });
+      else peta.push({ lama: p.lama, baru: p.baru, plant: '', ul: p.ul || '', ub: p.ub || '', faktor: null, pakai: true, manual: true, f: p.f > 0 ? p.f : p.ul && p.ub && p.ul !== p.ub ? null : 1, alasan: 'Dipilih di web', sumber: 'Pilihan di web', desk: '' });
+    });
+    const dipilih = peta.filter((r) => r.manual);
+    peta = peta.filter((r) => r.manual || !dipilih.some((c) => c.lama === r.lama && c.plant === r.plant));
     peta.forEach((r) => { by.set(r.lama + '|' + r.plant, (by.get(r.lama + '|' + r.plant) || []).concat(r)); link(r.lama, r.baru); link(r.baru, r.lama); });
     const oaNew = new Map(parsed.oa), oaOld = new Map(); parsed.oa.forEach(([a, b]) => (oaOld.get(b) || oaOld.set(b, []).get(b)).push(a));
     return { peta, by, alias, tidak: parsed.tidak, oaNew, oaOld };

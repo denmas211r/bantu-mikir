@@ -388,6 +388,7 @@ table.t.tl .evs { display: block; margin-top: 2px; }
 /* migrasi KIMAP: tanda konversi satuan */
 .uom-flag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; background: #fff0c2; color: #7a4a00; font-size: 11px; font-style: normal; font-weight: 600; line-height: 17px; white-space: nowrap; }
 table.t td.uom-beda { background: #fff8de; }
+.km-item { display: inline-flex; align-items: center; gap: 4px; } .km-f { width: 110px; font-size: 12px; padding: 2px 6px; } .km-f.bad { outline: 2px solid #c0392b; }
 .km-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; } .km-note .uom-flag { margin: 0; }
 
 /* ---------- HP (harus paling bawah agar menang) ---------- */

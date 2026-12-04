@@ -90,9 +90,17 @@
   function kimapNote(mat) {
     if (!S.kimap) return '';
     const g = S.kimapGabung && S.kimapGabung.get(mat), linked = [...(KM.codes(S, mat) || [])].filter((c) => !(g && g.lama.has(c)));
-    const why = (c) => { const r = S.kimap.peta.filter((x) => (x.lama === c && x.baru === mat) || (x.lama === mat && x.baru === c)); if (!r.length) return ''; if (r.some((x) => !x.pakai)) return 'perlu diperiksa'; if (r.some((x) => x.ul !== x.ub && x.f == null)) return 'beda UoM, faktor belum diisi'; return 'plant atau satuan tidak cocok, atau datanya belum dimuat'; };
+    const pair = (c) => S.kimap.peta.find((x) => x.lama === c && x.baru === mat) || S.kimap.peta.find((x) => x.lama === mat && x.baru === c) || null;
+    const why = (r) => { if (!r) return ''; if (!r.pakai) return 'perlu diperiksa'; if (r.ul !== r.ub && r.f == null) return 'beda UoM, faktor belum diisi'; return 'plant atau satuan tidak cocok, atau datanya belum dimuat'; };
+    // satu kode dengan kotak centang: centang = gabungkan ke kode baru, hilangkan centang = kembali terpisah
+    const item = (c, r, on) => { const need = r && r.ul && r.ub && r.ul !== r.ub, f = r && r.f > 0 ? r.f : '';
+      return `<span class="km-item"><label class="chk"><input type="checkbox" data-pk data-lama="${esc(r ? r.lama : c)}" data-baru="${esc(r ? r.baru : mat)}" data-ul="${esc(r ? r.ul : '')}" data-ub="${esc(r ? r.ub : '')}" data-need="${need ? 1 : ''}" ${on ? 'checked' : ''}></label><a href="#" data-km="${esc(c)}">${esc(c)}</a>${!on && why(r) ? ` <small>(${why(r)})</small>` : on ? ' <small>(pilihan Anda)</small>' : ''}${need ? ` <input class="km-f" type="number" min="0" step="any" placeholder="1 ${esc(r.ul)} = ? ${esc(r.ub)}" value="${f}" title="Faktor konversi: 1 ${esc(r.ul)} sama dengan berapa ${esc(r.ub)}">` : ''}</span>`; };
+    const chosen = (S.kimapPilih || []).filter((p) => p.baru === mat && g && g.lama.has(p.lama));
+    const oldCode = /^[A-Z][A-Z0-9]{9}$/.test(mat) && !S.kimap.alias.has(mat);
     return (g ? `<div class="km-note"><span>Termasuk data kode lama <b>${esc([...g.lama].join(', '))}</b></span>${g.konversi ? `<span class="uom-flag">⇄ dikonversi: 1 ${esc(g.konversi.ul)} = ${g.konversi.f} ${esc(g.konversi.ub)}</span>` : ''}</div>` : '')
-      + (linked.length ? `<div class="km-note muted"><span>Tersambung tetapi tidak digabung:</span>${linked.slice(0, 8).map((c) => `<a href="#" data-km="${esc(c)}">${esc(c)}</a>${why(c) ? ` <small>(${why(c)})</small>` : ''}`).join(' ')}</div>` : '');
+      + (chosen.length ? `<div class="km-note"><span>Digabung atas pilihan Anda:</span>${chosen.map((p) => item(p.lama, pair(p.lama), true)).join(' ')}</div>` : '')
+      + (linked.length ? `<div class="km-note muted"><span>Tersambung tetapi tidak digabung (centang untuk menggabungkan):</span>${linked.slice(0, 8).map((c) => item(c, pair(c), false)).join(' ')}</div>` : '')
+      + (oldCode ? `<div class="km-note muted"><span>Kode lama ini belum ada di peta. Gabungkan ke kode baru:</span><input id="kmBaru" class="km-f" style="width:130px" maxlength="12" placeholder="KIMAP baru"><input id="kmF" class="km-f" type="number" min="0" step="any" placeholder="faktor (kosong = 1)"><button class="btn" id="kmGo" type="button">Gabungkan</button></div>` : '');
   }
 
   MP.detail = function (mat, plant, opt = {}) {
@@ -123,6 +131,19 @@
         <div id="mdBody"></div>`;
       UI.seg(body.querySelector('#mdP'), [['', 'Semua plant']].concat(plantsAll.map((p) => [p, plantLabel(p)])), F.plant, (v) => { F.plant = v; F.calc = ''; render(); });
       body.querySelectorAll('[data-km]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); MP.detail(a.dataset.km); }));
+      body.querySelectorAll('[data-pk]').forEach((cb) => (cb.onchange = () => {
+        const d = cb.dataset, fi = cb.closest('.km-item').querySelector('.km-f'), f = fi ? parseFloat(fi.value) : null;
+        const list = (S.kimapPilih || []).filter((p) => !(p.lama === d.lama && p.baru === d.baru));
+        if (cb.checked) { if (d.need && !(f > 0)) { cb.checked = false; fi.focus(); fi.classList.add('bad'); return; } list.push({ lama: d.lama, baru: d.baru, f: f > 0 ? f : null, ul: d.ul, ub: d.ub }); }
+        window.kimapSetPilih(list); MP.detail(mat, F.plant || plant);
+      }));
+      const go = body.querySelector('#kmGo');
+      if (go) go.onclick = () => {
+        const baru = body.querySelector('#kmBaru').value.trim().toUpperCase(), f = parseFloat(body.querySelector('#kmF').value), ul = String(uom || '').toUpperCase(), nb = window.matIndex().map.get(baru), ub = nb ? String(nb.uom || '').toUpperCase() : '';
+        if (!/^[A-Z0-9]{12}$/.test(baru)) { body.querySelector('#kmBaru').classList.add('bad'); return; }
+        if (ul && ub && ul !== ub && !(f > 0)) { body.querySelector('#kmF').classList.add('bad'); return; }
+        window.kimapSetPilih((S.kimapPilih || []).filter((p) => !(p.lama === mat && p.baru === baru)).concat([{ lama: mat, baru, f: f > 0 ? f : null, ul, ub }])); MP.detail(baru, F.plant || plant);
+      };
       body.querySelectorAll('#mdTabs .tab').forEach((b) => (b.onclick = () => { F.tab = b.dataset.t; render(); }));
       const box = body.querySelector('#mdBody');
       const tbl = (spec, list, name, extra = {}) => { if (!list.length) { box.innerHTML = '<p class="muted pad">Tidak ada data.</p>'; return; }
