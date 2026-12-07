@@ -86,10 +86,11 @@
   function daftar(R, el) {
     const o = O(), rows = R.ds.rows.filter((r) => inWK(r.wk));
     el.innerHTML = `<div id="oDs"></div>`;
-    UI.table($('oDs'), { id: 'opt-ds' + (o.include309 ? '-309' : ''), rows, name: 'Daftar DS dan pemakaiannya', rowKey: (r) => r.material, onRow: (k) => openMaterial(k), sort: { i: 9, dir: -1 },
-      match: (r, q) => hit(r.material + ' ' + r.desc + ' ' + r.plant, expand(q)), placeholder: 'Cari material, deskripsi, atau plant…', cols: [
+    UI.table($('oDs'), { id: 'opt-ds' + (o.include309 ? '-309' : ''), rows, name: 'Daftar DS dan pemakaiannya', rowKey: (r) => r.material, onRow: (k) => openMaterial(k), sort: { i: 10, dir: -1 },
+      match: (r, q) => hit(r.material + ' ' + (r.baru || '') + ' ' + r.desc + ' ' + r.plant, expand(q)), placeholder: 'Cari material, deskripsi, atau plant…', cols: [
       { label: 'WK', get: (r) => r.wk, hide: true }, { label: 'Zona', get: (r) => zonaOf(r.plant), hide: true }, { label: 'Plant', get: (r) => r.plant },
       { label: 'Material', nowrap: true, get: (r) => r.material, html: (r) => `<span class="mono">${esc(r.material)}</span>` },
+      { label: 'KIMAP baru', nowrap: true, get: (r) => r.baru || '', html: (r) => (r.baru ? `<span class="mono">${esc(r.baru)}</span>` : '') },
       { label: 'Deskripsi', wide: true, get: (r) => r.desc },
       { label: 'Qty DS', num: true, filter: false, get: (r) => r.qty, html: (r) => fmt(r.qty) + ' ' + esc(r.uom) },
       { label: 'Harga satuan', num: true, filter: false, get: (r) => r.unit, html: (r) => usd(r.unit), hide: true },

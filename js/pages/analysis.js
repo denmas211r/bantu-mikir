@@ -41,7 +41,7 @@ PAGES.analysis = function () {
     const openPO = pos.filter((l) => l.openQty > 0), openRv = rsv.filter((l) => resvOpen(l)), aktif = kts.filter((i) => KX.kSt(i.k) !== 'habis'), k = st(o || { mrp: new Map() });
     const ar = $('ar');
     ar.innerHTML = `${back ? '<a href="#" id="aBack">‹ Kembali ke hasil pencarian</a>' : ''}
-      <div class="mhead"><h2>${esc(desc)}</h2><div class="meta"><span class="mono">${esc(m)}</span><span>${esc(uom)}</span>${o && o.aging ? agingPill(o.aging) : ''}${MP.posPill(k)}<a href="#" id="aPop">Buka detail</a></div></div>
+      <div class="mhead"><h2>${esc(desc)}</h2><div class="meta"><span class="mono">${esc(m)}</span>${T.flag(m)}<span>${esc(uom)}</span>${o && o.aging ? agingPill(o.aging) : ''}${MP.posPill(k)}<a href="#" id="aPop">Buka detail</a></div></div>
       ${T.kpis([['Stok', fmt(its.reduce((a, i) => a + nrm(i), 0)) + ' <small>' + esc(uom) + '</small>', fmt(its.length, 0) + ' plant'], ['OS PO/RO', fmt(openPO.reduce((a, l) => a + l.openQty, 0)), fmt(openPO.length, 0) + ' dokumen berjalan'],
         ['Reservasi terbuka', fmt(openRv.reduce((a, l) => a + l.diff, 0)), fmt(openRv.length, 0) + ' reservasi', openRv.some((l) => KX.rvSt(l) === 'late') ? 'k-low' : ''], ['Kontrak aktif', fmt(aktif.length, 0), aktif[0] ? 'OA ' + aktif[0].doc : 'tanpa kontrak']])}
       <div class="blk-grid">${T.block('Stok per plant', its.length || mrs.length, '#/control')}${T.block('PO/RO', pos.length, '#/po')}${T.block('Reservasi', rsv.length, '#/po')}${T.block('Kontrak', kts.length, '#/kontrak')}</div>

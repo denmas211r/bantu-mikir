@@ -65,7 +65,8 @@
   }
 
   // ---- Tujuan & validitas BAU/MTA untuk setiap gerakan grup BAU/MTA ----
-  const moveId = (m) => [m.matDoc, m.material, m.plant, m.mt, m.qty].join('|');
+  // pakai kode dan qty asli SAP supaya tujuan BAU pilihan manual tidak hilang saat Peta KIMAP dimuat atau diganti
+  const moveId = (m) => { const a = m._asli || m; return [m.matDoc, a.material, m.plant, m.mt, a.qty].join('|'); };
   function bauInfo(m, o) {
     if (m.grp === 'MTA') return { dest: 'KKKS lain', zFrom: o.zonaOf(m.plant), zTo: 'KKKS lain', valid: true, how: 'MTA', status: 'Sah (MTA ke KKKS lain)' };
     const manual = o.manual && o.manual[moveId(m)];
@@ -91,7 +92,9 @@
     moves.forEach((m) => { delete m._bau; });
     const cutoff = o.cutoff || (ds.asOf ? new Date(ds.asOf.getFullYear(), ds.asOf.getMonth(), ds.asOf.getDate() + 1) : null);
     const rows = ds.rows.map((r) => Object.assign({}, r, { iu: 0, bau: 0, mta: 0, k309: 0, ret: 0, iuUsd: 0, bauUsd: 0, mtaUsd: 0, k309Usd: 0, last: null }));
-    const byKey = new Map(rows.map((r) => [r.key, r]));
+    // satu kunci plant|kode bisa menunjuk beberapa baris DS: kodenya sendiri, dan baris kode lama yang pindah ke kode itu (r.baru, r.f dari KM.apply)
+    const byKey = new Map(), add = (k, r, f) => (byKey.get(k) || byKey.set(k, []).get(k)).push({ r, f });
+    rows.forEach((r) => { add(r.key, r, 1); if (r.baru && r.baru !== r.material) add(r.plant + '|' + r.baru, r, r.f); });
     const until = o.until || null; // batas akhir (eksklusif), mis. awal November untuk "sampai Oktober"
     const list = moves.map((m, i) => ({ m, i })).filter((x) => x.m.date && (!cutoff || x.m.date >= cutoff) && (!until || x.m.date < until)).sort((a, b) => a.m.date - b.m.date || a.i - b.i);
     const cum = new Map(), claims = new Map();
@@ -99,15 +102,23 @@
       let g = m.grp;
       if (g === 'BAU' || g === 'MTA') { const b = bauInfo(m, o); m._bau = b; if (!b.valid) continue; if (b.asIU) g = 'OWN USE'; }
       if (g === '309' && !o.include309) continue;
-      const r = byKey.get(m.plant + '|' + m.material);
-      if (m.cat === 'Return' && r) r.ret += m.qty;
-      if (!g || !r) continue;
-      const eff = -m.qty, c0 = cum.get(r.key) || 0, Q = r.qty;
-      const cl = Math.min(Q, Math.max(0, c0 + eff)) - Math.min(Q, Math.max(0, c0)); cum.set(r.key, c0 + eff);
-      if (!cl) continue;
-      const f = g === 'OWN USE' ? 'iu' : g === 'BAU' || g === 'MTA' ? 'bau' : 'k309';
-      r[f] += cl; r[f + 'Usd'] += cl * r.unit; if (cl > 0 && (!r.last || m.date > r.last)) r.last = m.date;
-      claims.set(m, { qty: cl, usd: cl * r.unit, ds: r });
+      let to = byKey.get(m.plant + '|' + m.material);
+      if (!to) continue;
+      if (to.length > 1 && m.kodeLama) to = [...to].sort((a, b) => (b.r.material === m.kodeLama) - (a.r.material === m.kodeLama)); // baris asal gerakan didahulukan
+      if (m.cat === 'Return') to[0].r.ret += m.qty / to[0].f;
+      if (!g) continue;
+      const col = g === 'OWN USE' ? 'iu' : g === 'BAU' || g === 'MTA' ? 'bau' : 'k309';
+      let left = -m.qty; // satuan gerakan; tiap baris menghitung dalam satuan DS-nya (dibagi f)
+      for (let i = 0; i < to.length && left; i++) {
+        const { r, f } = to[i], c0 = cum.get(r.key) || 0, Q = r.qty, want = left / f;
+        // baris terakhir menampung sisanya, termasuk yang melebihi kuota
+        const eff = i === to.length - 1 ? want : want > 0 ? Math.min(want, Math.max(0, Q - c0)) : Math.max(want, -Math.max(0, c0));
+        const cl = Math.min(Q, Math.max(0, c0 + eff)) - Math.min(Q, Math.max(0, c0)); cum.set(r.key, c0 + eff); left -= eff * f;
+        if (!cl) continue;
+        r[col] += cl; r[col + 'Usd'] += cl * r.unit; if (cl > 0 && (!r.last || m.date > r.last)) r.last = m.date;
+        const prev = claims.get(m); // shortcut: satu gerakan yang terbagi ke dua baris dicatat atas baris pertama di pivot dan laporan
+        claims.set(m, { qty: cl + (prev ? prev.qty : 0), usd: cl * r.unit + (prev ? prev.usd : 0), ds: prev ? prev.ds : r });
+      }
     }
     rows.forEach((r) => { r.used = r.iu + r.bau + r.mta + r.k309; r.usedUsd = r.iuUsd + r.bauUsd + r.mtaUsd + r.k309Usd; r.sisa = Math.max(0, r.qty - r.used); r.sisaUsd = r.sisa * r.unit;
       r.status = r.used <= 0 ? 'Belum bergerak' : r.used >= r.qty - 1e-4 ? 'Habis' : 'Sebagian'; });

@@ -95,11 +95,11 @@
     const rows = [];
     S.kimap.peta.forEach((r) => {
       if (!inP(r) || (r.baru !== mat && r.lama !== mat)) return;
-      const other = r.baru === mat ? r.lama : r.baru, merged = r.baru === mat && g && g.lama.has(r.lama) && r.pakai && !(r.ul && r.ub && r.ul !== r.ub && r.f == null);
+      const other = r.baru === mat ? r.lama : r.baru, merged = r.baru === mat && g && g.lama.has(r.lama) && (r.pakai || S.kimap.dipilih.has(r.lama + '|' + r.baru)) && !(r.ul && r.ub && r.ul !== r.ub && r.f == null);
       rows.push({ r, other, role: r.baru === mat ? 'Kode lama' : 'Kode baru', on: merged, manual: !!r.manual || pil.some((x) => x.lama === r.lama && x.baru === r.baru) });
     });
     rows.sort((x, y) => Number(y.on) - Number(x.on) || x.other.localeCompare(y.other));
-    const status = (x) => { const r = x.r; if (x.on) return x.manual ? 'Digabung, pilihan Anda' : 'Digabung otomatis dari peta'; if (!r.pakai) return 'Perlu diperiksa' + (r.alasan ? ` <small>${esc(r.alasan)}</small>` : '');
+    const status = (x) => { const r = x.r; if (x.on) return x.manual ? 'Digabung, pilihan Anda' : r.pakai ? 'Digabung otomatis dari peta' : 'Digabung dari stok <small>beda antar file</small>'; if (!r.pakai) return 'Perlu diperiksa' + (r.alasan ? ` <small>${esc(r.alasan)}</small>` : '');
       if (r.ul && r.ub && r.ul !== r.ub && r.f == null) return 'Beda satuan, isi faktor dulu'; return 'Belum tergabung <small>plant, satuan, atau datanya belum cocok</small>'; };
     const tr = (x) => { const r = x.r, need = r.ul && r.ub && r.ul !== r.ub;
       return `<tr class="km-item"><td><input type="checkbox" data-pk data-lama="${esc(r.lama)}" data-baru="${esc(r.baru)}" data-plant="${esc(r.plant)}" data-ul="${esc(r.ul)}" data-ub="${esc(r.ub)}" data-need="${need ? 1 : ''}" ${x.on ? 'checked' : ''} ${x.on && !x.manual ? 'disabled title="Berasal dari file peta; ubah di file Peta KIMAP"' : ''} aria-label="Gabungkan ${esc(x.other)}"></td>
@@ -152,7 +152,7 @@
         const baru = body.querySelector('#kmBaru').value.trim().toUpperCase(), f = parseFloat(body.querySelector('#kmF').value), ul = String(uom || '').toUpperCase(), nb = window.matIndex().map.get(baru), ub = nb ? String(nb.uom || '').toUpperCase() : '';
         if (!/^[A-Z0-9]{12}$/.test(baru)) { body.querySelector('#kmBaru').classList.add('bad'); return; }
         if (ul && ub && ul !== ub && !(f > 0)) { body.querySelector('#kmF').classList.add('bad'); return; }
-        window.kimapSetPilih((S.kimapPilih || []).filter((p) => !(p.lama === mat && p.baru === baru)).concat([{ lama: mat, baru, f: f > 0 ? f : null, ul, ub }])); MP.detail(baru, F.plant || plant);
+        window.kimapSetPilih((S.kimapPilih || []).filter((p) => !(p.lama === mat && p.baru === baru)).concat([{ lama: mat, baru, plant: F.plant || plant || '', f: f > 0 ? f : null, ul, ub }])); MP.detail(baru, F.plant || plant);
       };
       body.querySelectorAll('#mdTabs .tab').forEach((b) => (b.onclick = () => { F.tab = b.dataset.t; render(); }));
       const box = body.querySelector('#mdBody');
@@ -230,7 +230,7 @@
     const oaCol = (get, plantOf) => ({ label: 'OA', w: 1.2, get: (x) => MP.oaOf(get(x)).join(', '), html: (x) => { const a = MP.oaOf(get(x)); if (!a.length) return ''; return `<span class="oa-l" title="Buka Simulasi RO"><b>${esc(a[0])}</b>${a.length > 1 ? ' +' + (a.length - 1) : ''}</span>`; },
       onCell: (x) => { const a = MP.oaOf(get(x)); if (a.length) openSim(a[0], plantOf && plantOf(x)); else MP.detail(get(x)); } });
     const go = (kind) => (x) => MP.detail(x.m, x.p, kind === 'calc' ? { calc: x.p } : { tab: kind });
-    const COLS = [{ label: 'Material', w: 3.2, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || '')), onCell: go('stok') }, oaCol((x) => x.m, (x) => x.p),
+    const COLS = [{ label: 'Material', w: 3.2, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || ''), x.p), onCell: go('stok') }, oaCol((x) => x.m, (x) => x.p),
       { label: 'Aging', type: 'status', w: 0.85, get: (x) => (x.r ? x.r.aging : ''), html: (x) => (x.r ? agingPill(x.r.aging) : ''), onCell: go('mrp') },
       ...[['SS', 'ss'], ['Min', 'min2'], ['Max', 'max2'], ['AMU', 'amu']].map(([label, key]) => ({ label, type: 'num', w: 0.6, get: (x) => (x.r ? fin(x.r[key]) : null), cls: () => 'ref', onCell: go('mrp') })),
       { label: 'Stok', type: 'num', w: 0.7, get: (x) => x.stock, cls: (x) => 'mx-' + (x.k || 'none'), onCell: go('stok') }, { label: 'OS PO/RO', type: 'num', w: 0.7, get: (x) => (x.r ? x.r.ospo : null), onCell: go('po') }, { label: 'Reservasi', type: 'num', w: 0.95, get: (x) => (x.r ? x.r.mb25 : null), onCell: go('rsv') },

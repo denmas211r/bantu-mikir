@@ -19,12 +19,18 @@
     const peta = rows('Peta KIMAP', ['KIMAP Lama', 'KIMAP Baru', 'Status']);
     if (!peta) throw new Error('Sheet "Peta KIMAP" tidak ditemukan.');
     const num = (v) => { const x = Number(T0(v).replace(',', '.')); return T0(v) !== '' && isFinite(x) && x > 0 ? x : null; };
-    return {
+    const out = {
       peta: peta.map((r) => ({ lama: up(r['KIMAP Lama']), baru: up(r['KIMAP Baru']), plant: up(r.Plant), ul: up(r['UoM Lama']), ub: up(r['UoM Baru']), faktor: num(r.Faktor), pakai: up(r.Status) === 'PAKAI', alasan: T0(r.Alasan), sumber: T0(r.Sumber), desk: T0(r['Deskripsi Lama']) })).filter((r) => r.lama && r.baru),
       faktor: (rows('Faktor UoM', ['UoM Lama', 'UoM Baru']) || []).map((r) => [up(r['UoM Lama']) + '>' + up(r['UoM Baru']), num(r.Faktor)]).filter((x) => x[1]),
       tidak: (rows('Tidak Migrasi', ['KIMAP']) || []).map((r) => ({ code: up(r.KIMAP), plant: up(r.Plant), alasan: T0(r.Alasan), desk: T0(r.Deskripsi) })),
       oa: (rows('Peta OA', ['OA Lama', 'OA Baru']) || []).map((r) => [T0(r['OA Lama']), T0(r['OA Baru'])]).filter((x) => x[0] && x[1]),
     };
+    // sheet opsional "Isian Faktor": faktor (dan satuan) per pasangan, diisi tangan; menimpa isi sheet peta
+    (rows('Isian Faktor', ['KIMAP Lama', 'KIMAP Baru', 'Faktor']) || []).forEach((r) => {
+      const f = num(r.Faktor), lama = up(r['KIMAP Lama']), baru = up(r['KIMAP Baru']), plant = up(r.Plant);
+      if (f) out.peta.filter((p) => p.lama === lama && p.baru === baru && (!plant || p.plant === plant)).forEach((p) => { p.faktor = f; p.ul = up(r['UoM Lama']) || p.ul; p.ub = up(r['UoM Baru']) || p.ub; });
+    });
+    return out;
   };
 
   // pilih = pilihan Digi di pop-up material (disimpan di browser): [{lama, baru, f, ul, ub}]. Pasangan yang dipilih dipakai walau di file berstatus periksa,
@@ -42,13 +48,24 @@
     peta = peta.filter((r) => r.manual || !dipilih.some((c) => c.lama === r.lama && c.plant === r.plant));
     peta.forEach((r) => { by.set(r.lama + '|' + r.plant, (by.get(r.lama + '|' + r.plant) || []).concat(r)); link(r.lama, r.baru); link(r.baru, r.lama); });
     const oaNew = new Map(parsed.oa), oaOld = new Map(); parsed.oa.forEach(([a, b]) => (oaOld.get(b) || oaOld.set(b, []).get(b)).push(a));
-    return { peta, by, alias, tidak: parsed.tidak, oaNew, oaOld };
+    const rows = new Map(); peta.forEach((r) => (rows.get(r.lama) || rows.set(r.lama, []).get(r.lama)).push(r));
+    return { peta, by, alias, rows, tidak: parsed.tidak, tidakKode: new Set(parsed.tidak.map((t) => t.code)), oaNew, oaOld, stok: new Set(), dipilih: new Set() };
   };
 
-  // Pasangan yang boleh dipakai untuk satu kode di satu plant (plant '' = baris yang berlaku umum). Ganda atau PERIKSA = null.
+  // Pasangan yang dipakai untuk satu kode di satu plant (plant '' = tanpa plant).
+  // PERIKSA atau ganda: dipakai kalau hanya SATU kandidat kode baru yang berstok di MB52 (keputusan Digi), dengan catatan.
   KM.find = (M, code, plant) => {
-    const a = M.by.get(code + '|' + (plant || '')) || M.by.get(code + '|');
-    return a && a.length === 1 && a[0].pakai ? a[0] : null;
+    plant = plant || '';
+    const own = plant ? M.by.get(code + '|' + plant) : null, gen = M.by.get(code + '|'), a = own || gen;
+    if (a && a.length === 1 && a[0].pakai) return a[0];
+    const all = plant ? (own || []).concat(gen || []) : M.rows.get(code) || [];
+    if (!all.length) return null;
+    if (!plant && !gen && all.every((r) => r.pakai && r.baru === all[0].baru && r.ul === all[0].ul)) return all[0]; // kontrak tanpa plant, semua plant sepakat
+    const hit = new Map(all.filter((r) => M.stok.has(r.baru + '|' + plant)).map((r) => [r.baru, r]));
+    if (hit.size !== 1) return null;
+    const r = hit.values().next().value, lain = [...new Set(all.map((x) => x.baru))].filter((x) => x !== r.baru);
+    M.dipilih.add(code + '|' + r.baru);
+    return Object.assign({}, r, { catatan: 'Dipilih dari stok. ' + (lain.length ? 'File lain menyebut ' + lain.join(', ') : r.alasan) });
   };
   // Faktor untuk satu catatan: satuan catatan boleh sama dengan UoM lama (pakai faktor) atau sudah UoM baru (faktor 1). null = jangan digabung.
   KM.factorFor = (e, uom, uomBaruData) => {
@@ -61,7 +78,7 @@
 
   // Ubah satu catatan di tempat; nilai asli disimpan supaya bisa dikembalikan (peta diganti atau hitung ulang).
   KM.remap = (rec, M, spec, uomBaru) => {
-    if (rec._asli) { Object.assign(rec, rec._asli); delete rec._asli; delete rec.kodeLama; delete rec.konversi; }
+    if (rec._asli) { Object.assign(rec, rec._asli); delete rec._asli; delete rec.kodeLama; delete rec.konversi; delete rec.catatanKimap; }
     if (!M || !rec.material) return rec;
     const e = KM.find(M, up(rec.material), spec.noPlant ? '' : up(rec.plant));
     if (!e) return rec;
@@ -70,6 +87,7 @@
     const keys = ['material', spec.uom || 'uom'].concat(spec.qty || [], spec.arr || [], spec.price || []).filter((k) => k in rec);
     rec._asli = Object.fromEntries(keys.map((k) => [k, rec[k]]));
     rec.kodeLama = rec.material; rec.material = e.baru;
+    if (e.catatan) rec.catatanKimap = e.catatan;
     if (e.ub && rec[spec.uom || 'uom']) rec[spec.uom || 'uom'] = e.ub;
     const beda = e.ul && e.ub && e.ul !== e.ub && up(rec._asli[spec.uom || 'uom']) !== e.ub;
     if (beda) rec.konversi = { ul: e.ul, ub: e.ub, f };
@@ -122,7 +140,11 @@
     const uomBaru = new Map();
     const seen = (r) => { const code = r._asli ? r._asli.material : r.material, u = r._asli ? r._asli.uom : r.uom; if (u && String(code).length === 12 && !uomBaru.has(code)) uomBaru.set(code, up(u)); };
     if (S.mb52) { S.mb52.asli = S.mb52.asli || S.mb52.items; S.mb52.asli.forEach(seen); }
-    const conv = new Map(), note = (r) => { if (r.kodeLama) { const c = conv.get(r.material) || conv.set(r.material, { lama: new Set(), konversi: null }).get(r.material); String(r.kodeLama).split(', ').forEach((x) => c.lama.add(x)); if (r.konversi) c.konversi = r.konversi; } };
+    if (M) { // stok per kode asli, dasar memilih pasangan yang bertentangan
+      M.stok = new Set(); M.dipilih = new Set();
+      ((S.mb52 && S.mb52.asli) || []).forEach((i) => { const c = up(i._asli ? i._asli.material : i.material), q = i._asli && i._asli.soh != null ? i._asli.soh : i.soh; if (q > 0) { M.stok.add(c + '|' + up(i.plant)); M.stok.add(c + '|'); } });
+    }
+    const conv = new Map(), note = (r) => { if (r.kodeLama) { const c = conv.get(r.material) || conv.set(r.material, { lama: new Set(), konversi: null }).get(r.material); String(r.kodeLama).split(', ').forEach((x) => c.lama.add(x)); if (r.catatanKimap) c.catatan = r.catatanKimap; if (r.konversi) c.konversi = r.konversi; } };
     const run = (list, spec) => list.forEach((r) => { KM.remap(r, M, spec, uomBaru); note(r); });
     if (S.mb52) { run(S.mb52.asli, SPEC.mb52); S.mb52.asli.forEach((i) => delete i.asal); S.mb52.items = M ? KM.mergeStock(S.mb52.asli) : S.mb52.asli; }
     if (S.mb51) run(S.mb51.moves, SPEC.mb51);
@@ -147,10 +169,25 @@
       // lead time dan data induk kode lama diteruskan ke kode baru kalau kode baru belum punya
       conv.forEach((c, baru) => { if (!S.mrpWB.lt.has(baru)) for (const l of c.lama) if (S.mrpWB.lt.has(l)) { S.mrpWB.lt.set(baru, Object.assign({}, S.mrpWB.lt.get(l), { material: baru })); break; } });
     }
+    // Deadstock: baris dan kode lama TIDAK diganti (keputusan Digi). Hanya diberi tanda kode baru supaya DS.optimize juga menghitung gerakannya.
+    if (S.ds) S.ds.rows.forEach((r) => {
+      delete r.baru; delete r.f;
+      const e = M && KM.find(M, up(r.material), up(r.plant)), f = e ? KM.factorFor(e, r.uom, uomBaru.get(e.baru)) : null;
+      if (f != null) { r.baru = e.baru; r.f = f; } // f: 1 satuan DS = f satuan kode baru
+    });
     S.kimapDipakai = !!M; S.kimapGabung = conv;
   };
 
   // ---------- bantuan tampilan ----------
+  // Kode lama yang masih tampil = belum tergabung. null = tidak perlu tanda.
+  KM.tanda = (S, code, plant) => {
+    const M = S.kimap; if (!M || !/^[A-Z][A-Z0-9]{9}$/.test(code)) return null;
+    const all = M.rows.get(code);
+    if (!all) return M.tidakKode.has(code) ? null : { teks: 'Tanpa pasangan', ket: 'Belum ada di peta KIMAP' };
+    const di = all.filter((r) => !plant || !r.plant || r.plant === plant), a = di.length ? di : all, baru = [...new Set(a.map((r) => r.baru))];
+    const sebab = a.every((r) => r.pakai) ? 'plant atau satuan belum cocok' : 'pasangan perlu diperiksa';
+    return { teks: baru.some((b) => M.stok.has(b + '|' + (plant || ''))) ? 'Kode baru berstok' : 'Belum gabung', ket: 'Pasangan ' + baru.join(', ') + ': ' + sebab };
+  };
   KM.codes = (S, code) => (S.kimap && S.kimap.alias.get(up(code))) || null;                 // semua kode yang tersambung (termasuk yang tidak digabung)
   KM.extra = (S, text) => { if (!S.kimap) return ''; const a = String(text).toUpperCase().match(/\b[A-Z0-9]{10,12}\b/g) || []; return a.map((c) => { const s = S.kimap.alias.get(c); return s ? ' ' + [...s].join(' ') : ''; }).join(''); };
 
@@ -161,7 +198,8 @@
     ((S.mb52 && (S.mb52.asli || S.mb52.items)) || []).forEach((i) => { const c = i._asli ? i._asli.material : i.material, q = i._asli && i._asli.soh != null ? i._asli.soh : i.soh; const k = c + '|' + i.plant; stock.set(k, (stock.get(k) || 0) + (q || 0)); stock.set(c + '|', (stock.get(c + '|') || 0) + (q || 0)); desc.set(c, i.desc); uom.set(c, i._asli ? i._asli.uom : i.uom); });
     const out = M.peta.map((r) => {
       const beda = r.ul && r.ub && r.ul !== r.ub;
-      const st = !r.pakai ? 'periksa' : beda && r.f == null ? 'uom' : beda ? 'konversi' : 'gabung';
+      const dariStok = M.dipilih.has(r.lama + '|' + r.baru), kalah = !r.pakai && !dariStok && (M.rows.get(r.lama) || []).some((x) => M.dipilih.has(r.lama + '|' + x.baru));
+      const st = beda && r.f == null ? 'uom' : r.pakai ? (beda ? 'konversi' : 'gabung') : dariStok ? 'stok' : kalah ? 'lain' : 'periksa';
       return { lama: r.lama, baru: r.baru, plant: r.plant, desc: desc.get(r.lama) || r.desk, ul: r.ul, ub: r.ub, f: r.f, tipe: st, alasan: r.alasan, sumber: r.sumber, stok: stock.has(r.lama + '|' + r.plant) ? stock.get(r.lama + '|' + r.plant) : null };
     });
     const tidak = new Set(M.tidak.map((t) => t.code + '|' + t.plant));
@@ -176,6 +214,15 @@
     if (S.mb51 && S.mb51.moves) S.mb51.moves.forEach((m) => seen(code(m), m.plant, 'MB51', { desc: m.desc }));
     if (S.me2n) S.me2n.lines.forEach((l) => { if (!l.deleted && l.openQty > 0) seen(code(l), l.plant, 'ME2N', { desc: l.desc }); });
     miss.forEach((e) => out.push({ lama: e.c, baru: '', plant: e.p, desc: e.desc, ul: e.uom, ub: '', f: null, tipe: 'belum', alasan: M.alias.has(e.c) ? 'ada pasangan untuk plant lain' : '', sumber: [...e.src].join(', '), stok: e.stok || null, pakai: e.pakai || null }));
+    // stok kode baru dan To Order yang masih menempel di kode lama (risiko pesan dobel)
+    const order = new Map();
+    if (S.mrpRes) for (const r of S.mrpRes.values()) if (r.toOrder > 0) [r.material + '|' + r.plant, r.material + '|'].forEach((k) => order.set(k, (order.get(k) || 0) + r.toOrder));
+    out.forEach((r) => {
+      const k = '|' + (r.plant || '');
+      r.stokBaru = r.baru && stock.has(r.baru + k) ? stock.get(r.baru + k) : null;
+      r.order = ['belum', 'periksa', 'uom'].includes(r.tipe) ? order.get(r.lama + k) || null : null;
+      r.risiko = r.order > 0 && r.stokBaru > 0;
+    });
     return out;
   };
 
