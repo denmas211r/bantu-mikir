@@ -20,6 +20,8 @@
     [[pep, 'PEP'], [S.mrpWB_PHE, 'PHE']].forEach(([wb, wk]) => wb && wb.rows.forEach((r) => { const o = map.get(r.material); if (!o) return; o.useWK = o.useWK || {};
       const u = o.useWK[wk] || (o.useWK[wk] = new Array(labels[wk].length).fill(0)); r.usageAll.forEach((v, k) => (u[k] += Math.abs(v || 0))); }));
     if (S.me3n) map.forEach((o, m) => { if (!o.contract && S.me3n.pick.has(m)) o.contract = S.me3n.pick.get(m); });
+    // nama di dokumen kode lama (sudah digabung) disimpan supaya tetap bisa dicari
+    [S.mb52 && S.mb52.asli, S.mb51 && S.mb51.moves, S.me2n && S.me2n.lines, S.mb25 && S.mb25.lines, S.mrpWB && S.mrpWB.asli].forEach((a) => a && a.forEach((x) => { const o = x.kodeLama && x.desc && map.get(x.material); if (o) (o.namaLama || (o.namaLama = new Set())).add(x.desc); }));
     map.forEach((o) => {
       let best = 9, ag = 9;
       homePlants().forEach((p) => {
@@ -92,11 +94,12 @@
       return head + `<ol class="calc-steps">${L.join('')}</ol>${otherStock(r)}`;
     }
     const P = Object.assign({}, MRP.TKO_DEFAULT, S.set.tko || {});
-    const u = (r.usageAll || []).map((v) => Math.abs(v || 0)), n = r.wk === 'PHE' ? u.length : Math.min(P.amuMonths, u.length), win = u.slice(-n), sum = win.reduce((a, b) => a + b, 0);
+    const u = (r.usageAll || []).map((v) => Math.abs(v || 0)), n = Math.min(P.amuMonths, u.length), win = u.slice(-n), sum = win.reduce((a, b) => a + b, 0);
     const div = r.amuHist > 0 ? sum / r.amuHist : n;
     L.push(step('AMU (rata-rata pemakaian per bulan)', `Total pemakaian ${n} bulan terakhir ÷ ${fmt(div, 1)} = ${fmt(sum)} ÷ ${fmt(div, 1)}`, f1(r.amuHist),
-      r.wk === 'PHE' ? 'WK PHE: histori dari MB51, dibagi lama periode data' : ''));
-    L.push(step('Aging', r.since === Infinity ? 'Tidak ada pemakaian di histori' : `Pemakaian terakhir ${fmt(r.since, 0)} bulan lalu → FS < 12, MD < 24, SP < 60, selain itu DS`, esc(r.aging), r.agingUsed !== r.aging ? `dihitung sebagai ${r.agingUsed}${r.aging === 'MD' ? ' (MD dianggap FS, konfirmasi user)' : ''}` : ''));
+      r.wk === 'PHE' ? 'WK PHE: histori dari MB51' : ''));
+    const ag = r.agingMRP || r.aging, since = r.agingMRP ? r.sinceMRP : r.since;
+    L.push(step('Aging (pemakaian rutin)', since === Infinity ? 'Tidak ada pemakaian rutin di histori' : `Pemakaian rutin terakhir ${fmt(since, 0)} bulan lalu → FS < 12, MD < 24, SP < 60, selain itu DS`, esc(ag), r.agingUsed !== ag ? `dihitung sebagai ${r.agingUsed}${ag === 'MD' ? ' (MD dianggap FS, konfirmasi user)' : ''}` : ''));
     L.push(step('Kelas', 'Project → Program · FS → rutin (chemical / maintenance) · MD → rutin slow · SP/DS → on demand', esc(r.cls)));
     if (r.cls === 'Program' || r.cls === 'On Demand') {
       L.push(step('To Order', `maks(0, Reservasi − Stok − OS PO) = maks(0, ${fmt(res)} − ${fmt(stock)} − ${fmt(ospo)})`, fmt(r.toOrder), stokNote));

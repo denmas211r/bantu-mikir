@@ -23,8 +23,9 @@
     if (t) return `<i class="uom-flag" title="${esc(t.ket)}">${t.teks}</i>`;
     const g = S.kimapGabung && S.kimapGabung.get(c); if (!g) return '';
     const cek = g.catatan ? `<i class="uom-flag" title="${esc(g.catatan)}">Cek RPA</i>` : '';
-    if (!g.konversi) return cek;
-    return cek + `<i class="uom-flag" title="${esc('Digabung dari ' + [...g.lama].join(', ') + '. Konversi: 1 ' + g.konversi.ul + ' = ' + g.konversi.f + ' ' + g.konversi.ub)}">⇄ ${esc(g.konversi.ul)}→${esc(g.konversi.ub)}</i>`; };
+    const lama = [...g.lama], dari = `<i class="uom-flag" title="${esc('Digabung dari ' + lama.join(', '))}">dari ${esc(lama[0])}${lama.length > 1 ? ' +' + (lama.length - 1) : ''}</i>`;
+    if (!g.konversi) return dari + cek;
+    return dari + cek + `<i class="uom-flag" title="${esc('Digabung dari ' + [...g.lama].join(', ') + '. Konversi: 1 ' + g.konversi.ul + ' = ' + g.konversi.f + ' ' + g.konversi.ub)}">⇄ ${esc(g.konversi.ul)}→${esc(g.konversi.ub)}</i>`; };
 
   // ---------- kartu ringkas ----------
   // tiles: [[label, nilai (html), keterangan, kelas k-low|k-min|k-ok|k-max, nilaiFilter?]]
