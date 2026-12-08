@@ -176,7 +176,8 @@
       const stock = opt.stockMap && opt.stockMap.has(key) ? opt.stockMap.get(key) : opt.stockMap ? 0 : r.stock;
       // Kontrak & OS PO terbaru: kalau file ME3N/ME2N dimuat, pakai itu (lebih baru dari isi file MRP)
       const kp = opt.contractPick ? opt.contractPick.get(r.material) || (r.kimap && opt.contractPick.get(r.kimap)) : null;
-      const ltv = ltRow ? ltRow.lt : master ? master.lt : null, hc = opt.contractPick ? (kp ? 'Yes' : 'No') : master ? master.hasContract : '';
+      const set = opt.ltSet || {}, lm = (set.mat || {})[r.material], lo = kp ? (set.oa || {})[kp.doc] : null; // isian di halaman Kontrak
+      const ltv = lm ?? lo ?? (ltRow ? ltRow.lt : master ? master.lt : null), ltSrc = lm != null ? 'isian material' : lo != null ? 'isian kontrak' : master && master.ltDefault ? 'bawaan' : 'file MRP', hc = opt.contractPick ? (kp ? 'Yes' : 'No') : master ? master.hasContract : '';
       if (opt.ospoMap) r = Object.assign({}, r, { ospo: opt.ospoMap.get(r.material + '|' + r.plant) || 0 });
       if (opt.mb25Map) r = Object.assign({}, r, { mb25: opt.mb25Map.get(r.material + '|' + r.plant) || 0 });
       const cat = r.cat || (master && master.cat) || '';
@@ -189,7 +190,7 @@
       out.set(key, Object.assign({ key, material: r.material, plant: r.plant, kimap: r.kimap, desc: r.desc, uom: r.uom, field: r.field, cat,
         stock, ospo: r.ospo, mb25: r.mb25, oa: kp ? kp.doc : opt.contractPick ? '' : master ? master.oa : '', pic: kp ? kp.pic : master ? master.pic : '', sisaHari: kp ? kp.sisaHari : master ? master.sisaHari : null,
         contract: kp || null,
-        hasContract: hc, excel: r.excel, usageAll, wk: wbData.wk || 'PEP', histShort: !!wbData.histShort, ltDefault: !!(master && master.ltDefault), alt: { excel: ex, tko: tk }, auto: !!r.auto, rutin: res.aging === 'FS' || res.aging === 'MD' }, res));
+        hasContract: hc, excel: r.excel, usageAll, wk: wbData.wk || 'PEP', histShort: !!wbData.histShort, ltDefault: ltSrc === 'bawaan', ltSrc, alt: { excel: ex, tko: tk }, auto: !!r.auto, rutin: res.aging === 'FS' || res.aging === 'MD' }, res));
     }
     return out;
   }
@@ -233,15 +234,15 @@
     const lab = (k) => String((Math.floor(k / 12)) % 100).padStart(2, '0') + '-' + String((k % 12) + 1).padStart(2, '0');
     let min = ok[0].date, max = ok[0].date; ok.forEach((m) => { if (m.date < min) min = m.date; if (m.date > max) max = m.date; });
     const k0 = key(min) + (min.getDate() > 7 ? 1 : 0), k1 = key(max); if (k0 > k1) return wb;
-    const ada = new Set(ok.map((m) => key(m.date)).filter((q) => q >= k0)); // bulan yang tidak ditarik tidak boleh dianggap nol
+    const ada = new Set(ok.filter((m) => key(m.date) >= k0).map((m) => m.plant + '|' + key(m.date))), bulan = new Set([...ada].map((x) => +x.split('|')[1])); // plant-bulan yang tidak ditarik tidak boleh dianggap nol
     const labels = wb.monthLabels.slice(); let last = lk(labels[labels.length - 1]); while (last < k1) { last++; labels.push(lab(last)); }
     const base = last - labels.length + 1, at = (k) => k - base, pad = labels.length - wb.monthLabels.length;
     const rows = new Map(), lt = new Map(wb.lt);
     wb.rows.forEach((r, n) => { const k = r.material + '|' + r.plant, u = r.usageAll.map(Math.abs).concat(new Array(pad).fill(0)); // file MRP menulis pemakaian sebagai minus
-      ada.forEach((q) => { if (at(q) >= 0) u[at(q)] = 0; }); rows.set(k + '#' + n, Object.assign({}, r, { usageAll: u })); });
+      bulan.forEach((q) => { if (at(q) >= 0 && ada.has(r.plant + '|' + q)) u[at(q)] = 0; }); rows.set(k + '#' + n, Object.assign({}, r, { usageAll: u })); });
     const head = new Map(); rows.forEach((r, id) => { const k = id.split('#')[0]; if (!head.has(k)) head.set(k, r); });
     let used = 0; const baru = new Map();
-    moves.forEach((m) => { if (!m.date || !m.material || !isUsage(m)) return; const q = key(m.date); if (!ada.has(q) || at(q) < 0) return; const k = m.material + '|' + m.plant; let r = head.get(k) || baru.get(k);
+    moves.forEach((m) => { if (!m.date || !m.material || !isUsage(m)) return; const q = key(m.date); if (!ada.has(m.plant + '|' + q) || at(q) < 0) return; const k = m.material + '|' + m.plant; let r = head.get(k) || baru.get(k);
       if (!r) baru.set(k, (r = { material: m.material, plant: m.plant, kimap: '', desc: '', uom: '', field: '', cat: 'MRO', usageAll: new Array(labels.length).fill(0), stock: 0, ospo: 0, mb25: 0, excel: {}, auto: true }));
       if (r.auto) { if (!r.desc || !m.kodeLama) r.desc = m.desc || r.desc; r.uom = r.uom || m.uom || ''; } // nama kode baru diutamakan
       r.usageAll[at(q)] += -(m.qty || 0); used++; });
@@ -249,7 +250,7 @@
     const now = nowYM != null ? nowYM : k1, tambah = [...baru.values()].map(rapi).filter((r) => r.usageAll.some((v, i) => v > 0 && now - (base + i) < 24));
     tambah.forEach((r) => { if (!lt.has(r.material)) lt.set(r.material, { material: r.material, lt: ltDefault, cat: 'MRO', hasContract: '', ltDefault: true }); });
     const out = [...rows.values()].map(rapi).concat(tambah);
-    return Object.assign({}, wb, { rows: out, lt, monthLabels: labels, window: [labels[Math.max(0, labels.length - 36)], labels[labels.length - 1]], sap: { dari: lab(k0), sampai: lab(k1), baris: used, tambahan: tambah.length, kosong: Array.from({ length: k1 - k0 + 1 }, (_, i) => k0 + i).filter((q) => !ada.has(q)).map(lab) } });
+    return Object.assign({}, wb, { rows: out, lt, monthLabels: labels, window: [labels[Math.max(0, labels.length - 36)], labels[labels.length - 1]], sap: { dari: lab(k0), sampai: lab(k1), baris: used, tambahan: tambah.length, kosong: Array.from({ length: k1 - k0 + 1 }, (_, i) => k0 + i).filter((q) => !bulan.has(q)).map(lab) } });
   }
 
   root.MRP = { fromMoves, overlayMB51, calc, calcTKO, agingTKO, TKO_DEFAULT, parseWorkbook, run, agingOf, roundup };

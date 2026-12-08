@@ -135,6 +135,7 @@ function route() {
 // ---------- Hitung ulang semua (MB52 + MRP + pengaturan) ----------
 // MRP per WK: PEP dari file MRP; PHE dihitung dari MB52 + MB51 client 180 (sementara, sampai file MRP PHE dibuat)
 // Pilihan penggabungan KIMAP dari pop-up material (browser ini saja): bangun ulang peta lalu hitung ulang
+window.ltSimpan = (set) => { store.set('ltSet', set); recompute(); }; // LT isian dari halaman Kontrak (browser ini saja)
 window.kimapSetPilih = (list) => { S.kimapPilih = list; store.set('kimapPilih', list); if (S.kimapRaw) S.kimap = KM.build(S.kimapRaw, list); recompute(); };
 function recompute() {
   KM.apply(S); // KIMAP lama -> baru, sebelum semua hitungan (aman diulang)
@@ -142,7 +143,7 @@ function recompute() {
   // stok MRP = unrestricted ZNORMAL (valuation type lain dan in transit tidak dihitung)
   const stockMap = S.mb52 ? new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i.sohNormal != null ? i.sohNormal : i.soh])) : null;
   const pickOf = (wk) => (S.me3n ? (S.me3n.pickWK && S.me3n.pickWK[wk]) || new Map() : null);
-  const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: resMapMRP(), nowYM: new Date().getFullYear() * 12 + new Date().getMonth(), chemFn: Master.isChemMG };
+  const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: resMapMRP(), nowYM: new Date().getFullYear() * 12 + new Date().getMonth(), chemFn: Master.isChemMG, ltSet: store.get('ltSet') };
   const res = new Map(); S.mrpWB_PHE = null;
   // SAP (MB51) jadi sumber utama histori PEP; bulan yang tidak tercakup MB51 tetap dari file MRP
   S.mrpPEP = S.mrpWB;
@@ -152,7 +153,7 @@ function recompute() {
   if (pheStock) {
     const wb = (S.mrpWB_PHE = MRP.fromMoves({ items: pheStock.items, moves: (S.raw.mb51 && S.raw.mb51.PHE && S.raw.mb51.PHE.moves) || [], ltMaster: S.mrpWB ? S.mrpWB.lt : null,
       ltDefault: S.set.pheLT || 3, isUsage: Master.isMrpUsage, wk: 'PHE', nowYM: common.nowYM }));
-    const n = Math.max(1, Math.min((S.set.tko || {}).amuMonths || MRP.TKO_DEFAULT.amuMonths, wb.monthLabels.length)); // AMU 24 bulan, sama dengan PEP
+    const n = Math.max(1, Math.min((S.set.tko || {}).amuMonths || MRP.TKO_DEFAULT.amuMonths, wb.monthLabels.length)); // jendela AMU sama dengan PEP
     const tko = Object.assign({}, S.set.tko, { amuMonths: n, amuDivisor: Math.min(n, wb.monthsSpan) });
     MRP.run(wb, Object.assign({}, common, { method: 'tko', tko, contractPick: pickOf('PHE') })).forEach((v, k) => res.set(k, v));
     // plant PHE otomatis dipantau MRP saat pertama kali muncul
@@ -233,6 +234,9 @@ function activeItems() {
 function resToggle() {
   $('pageActions').insertAdjacentHTML('afterbegin', `<label class="chk" title="Reservasi terbuka dengan tanggal kebutuhan 2026 ke atas. Bila tidak dicentang, reservasi tidak mengurangi stok dan tidak menambah To Order."><input type="checkbox" id="resChk" ${S.set.useRes === false ? '' : 'checked'}> Hitung reservasi (MB25)</label>`);
   $('resChk').onchange = (e) => { S.set.useRes = e.target.checked; store.set('settings', S.set); recompute(); route(); };
+  if (S.set.method === 'excel') return; // metode Excel selalu memakai 36 bulan
+  $('pageActions').insertAdjacentHTML('afterbegin', '<span class="muted small">AMU</span><span id="amuSeg"></span>');
+  UI.seg($('amuSeg'), [['24', '2 tahun'], ['36', '3 tahun'], ['60', '5 tahun']], String((S.set.tko || {}).amuMonths || MRP.TKO_DEFAULT.amuMonths), (v) => { S.set.tko = Object.assign({}, S.set.tko, { amuMonths: +v }); store.set('settings', S.set); recompute(); route(); });
 }
 // Switch MRP per WK (client 100 = WK PEP, 180 = WK PHE)
 const mrpWKs = () => { const w = new Set(S.mrpRes ? [...S.mrpRes.values()].map((r) => r.wk) : []); return WK_ORDER.filter((x) => w.has(x)); };

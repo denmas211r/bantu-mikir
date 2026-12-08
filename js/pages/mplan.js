@@ -217,6 +217,11 @@
     return { cells, now, late: P.late, first: first === -1 && !now ? months : first, firstLow: low === -1 && x.stock >= x.ss ? months : low };
   };
   const sumQ = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0), SIZE = 50;
+  // stok per kode asal untuk material gabungan, tampil langsung di baris tabel
+  const rinci = (m, p) => { const g = S.kimapGabung && S.kimapGabung.get(m); if (!g) return '';
+    const q = new Map([...g.lama].map((c) => [c, 0]).concat([[m, 0]]));
+    (MP.idx().it.get(m) || []).filter((i) => !p || i.plant === p).forEach((i) => (i.asal || [{ code: i.material, qty: nrm(i) }]).forEach((a) => q.set(a.code, (q.get(a.code) || 0) + (a.qty || 0))));
+    return [...q].map(([c, v]) => (c === m ? 'baru' : c) + ': ' + fmt(v)).join(' · '); };
   PAGES.control = function () {
     if (!S.mb52 && !S.mrpRes) { $('view').innerHTML = needFile('MB52 atau MRP', 'Material Control membaca stok (MB52) dan hasil MRP.'); return; }
     const tab = ['dt', 'tl'].includes(S.mcTab) ? S.mcTab : 'ov', tlMode = S.tlMode === 'detail' ? 'detail' : 'simple', months = store.get('projN') === 6 ? 6 : 12;
@@ -225,14 +230,22 @@
     if (!(F.oa instanceof Set)) F.oa = new Set(F.oa || []);
     const oaDocs = S.me3n ? [...S.me3n.docs.values()].filter((d) => KX.kSt(d) !== 'habis') : [];
     const oaOk = (m) => { if (!F.oa.size) return true; const a = MP.oaOf(m); return a.length ? a.some((d) => F.oa.has(d)) : F.oa.has('~'); };
-    $('view').innerHTML = '<div class="seg-bar"><span id="mcTab"></span><span id="mcOpt" class="right-seg"></span><span id="mcN"></span></div><div id="kp"></div><div id="fb"></div><div id="oaBar"></div><div id="tb"></div>';
+    $('view').innerHTML = '<div class="seg-bar"><span id="mcTab"></span><label class="chk"><input type="checkbox" id="mcOnly"> Hanya yang dicentang (<b id="mcN2"></b>)</label><button type="button" class="btn ghost small" id="mcClr">Lepas semua</button><span id="mcOpt" class="right-seg"></span><span id="mcN"></span></div><div id="kp"></div><div id="fb"></div><div id="oaBar"></div><div id="tb"></div>';
     UI.seg($('mcTab'), [['ov', 'Overview'], ['dt', 'Detail'], ['tl', 'Timeline']], tab, (v) => { S.mcTab = v; PAGES.control(); });
     if (tab === 'tl') { UI.seg($('mcOpt'), [['simple', 'Simple'], ['detail', 'Detail']], tlMode, (v) => { S.tlMode = v; PAGES.control(); }); UI.seg($('mcN'), [['6', '6 bulan'], ['12', '12 bulan']], String(months), (v) => { store.set('projN', +v); PAGES.control(); }); }
+    // centang per material x plant, tersimpan di browser ini
+    const pick = new Set(store.get('mcPick') || []), count = () => ($('mcN2').textContent = fmt(pick.size, 0));
+    const keys = (x) => (x.at ? [...x.at.keys()] : [x.p]).map((p) => x.m + '|' + p);
+    const pickCol = { label: 'Pilih', type: 'status', w: 0.5, get: (x) => (keys(x).every((k) => pick.has(k)) ? 'Ya' : keys(x).some((k) => pick.has(k)) ? 'Sebagian' : ''),
+      html: (x) => `<input type="checkbox" aria-label="Pilih ${esc(x.m)}" ${pickCol.get(x) === 'Ya' ? 'checked' : ''}>${pickCol.get(x) === 'Sebagian' ? '<small>sebagian</small>' : ''}`,
+      onCell: (x, td) => { const on = pickCol.get(x) !== 'Ya'; keys(x).forEach((k) => (on ? pick.add(k) : pick.delete(k))); store.set('mcPick', [...pick]); td.innerHTML = pickCol.html(x); count(); } };
     const openSim = (doc, p) => KX.contract(doc, 'sim', p || (F.plant.size === 1 ? [...F.plant][0] : ''));
     const oaCol = (get, plantOf) => ({ label: 'OA', w: 1.2, get: (x) => MP.oaOf(get(x)).join(', '), html: (x) => { const a = MP.oaOf(get(x)); if (!a.length) return ''; return `<span class="oa-l" title="Buka Simulasi RO"><b>${esc(a[0])}</b>${a.length > 1 ? ' +' + (a.length - 1) : ''}</span>`; },
       onCell: (x) => { const a = MP.oaOf(get(x)); if (a.length) openSim(a[0], plantOf && plantOf(x)); else MP.detail(get(x)); } });
+    count(); $('mcOnly').checked = !!F.only; $('mcOnly').onchange = (e) => { F.only = e.target.checked; draw(); };
+    $('mcClr').onclick = () => { if (!pick.size || !confirm(`Lepas ${fmt(pick.size, 0)} centang?`)) return; pick.clear(); store.set('mcPick', []); count(); draw(); };
     const go = (kind) => (x) => MP.detail(x.m, x.p, kind === 'calc' ? { calc: x.p } : { tab: kind });
-    const COLS = [{ label: 'Material', w: 3.2, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || ''), x.p), onCell: go('stok') }, oaCol((x) => x.m, (x) => x.p),
+    const COLS = [{ label: 'Material', w: 3.2, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || ''), x.p, rinci(x.m, x.p)), onCell: go('stok') }, oaCol((x) => x.m, (x) => x.p),
       { label: 'Aging', type: 'status', w: 0.85, get: (x) => (x.r ? x.r.agingMRP || x.r.aging : ''), html: (x) => (x.r ? agingPill(x.r.agingMRP || x.r.aging) : ''), onCell: go('mrp') },
       ...[['SS', 'ss'], ['Min', 'min2'], ['Max', 'max2'], ['AMU', 'amu']].map(([label, key]) => ({ label, type: 'num', w: 0.6, get: (x) => (x.r ? fin(x.r[key]) : null), cls: () => 'ref', onCell: go('mrp') })),
       { label: 'Stok', type: 'num', w: 0.7, get: (x) => x.stock, cls: (x) => 'mx-' + (x.k || 'none'), onCell: go('stok') }, { label: 'OS PO/RO', type: 'num', w: 0.7, get: (x) => (x.r ? x.r.ospo : null), onCell: go('po') }, { label: 'Reservasi', type: 'num', w: 0.95, get: (x) => (x.r ? x.r.mb25 : null), onCell: go('rsv') },
@@ -245,7 +258,7 @@
       const hitM = (m, desc, r, o) => T.matOk(F, m, desc) && oaOk(m) && T.match(m + ' ' + ((r && r.kimap) || '') + ' ' + desc + (o.namaLama ? ' ' + [...o.namaLama].join(' ') : ''), F.q);
       const open = MP.idx(), jalan = (m, p) => (open.po.get(m) || []).some((l) => l.plant === p) || (open.rs.get(m) || []).some((l) => l.plant === p); // plant dengan PO/RO atau reservasi terbuka ikut tampil
       const base = [];
-      mi.forEach((o, m) => H.forEach((p) => { const r = o.mrp.get(p); if (!r && !o.stock.has(p) && !jalan(m, p)) return; const desc = (r && r.desc) || o.desc; if (!hitM(m, desc, r, o)) return;
+      mi.forEach((o, m) => H.forEach((p) => { if (F.only && !pick.has(m + '|' + p)) return; const r = o.mrp.get(p); if (!r && !o.stock.has(p) && !jalan(m, p)) return; const desc = (r && r.desc) || o.desc; if (!hitM(m, desc, r, o)) return;
         const stock = r ? r.stock : o.stock.get(p) || 0; base.push({ m, desc, uom: (r && r.uom) || o.uom, p, r, stock, k: MP.pos(stock, r) }); }));
       // Overview menghitung per material (status terburuk antar plant); Detail dan Timeline per material x plant
       const mats0 = tab === 'ov' ? byMaterial(base) : null, counted = mats0 || base, n = (k) => counted.filter((x) => x.k === k).length;
@@ -258,7 +271,7 @@
       const rows = base.filter((x) => T.has(F, 'pos', x.k)).sort((a, b) => RANK[a.k] - RANK[b.k] || ((b.r && b.r.toOrder) || 0) - ((a.r && a.r.toOrder) || 0));
       if (tab === 'tl') return drawTL(rows.filter((x) => x.r && x.r.rutin !== false && S.mrpPlants.has(x.p)));
       if (tab === 'ov') return drawOverview(mats0, H);
-      T.table($('tb'), { rows, name: 'Material_Control_Detail', empty: 'Tidak ada material pada filter ini.', onRow: (x) => MP.detail(x.m, x.p), cols: [{ label: 'Plant', w: 0.7, get: (x) => x.p }].concat(COLS) });
+      T.table($('tb'), { rows, name: 'Material_Control_Detail', empty: 'Tidak ada material pada filter ini.', onRow: (x) => MP.detail(x.m, x.p), cols: [pickCol, { label: 'Plant', w: 0.7, get: (x) => x.p }].concat(COLS) });
     };
     const byMaterial = (base) => { const by = new Map(); base.forEach((x) => (by.get(x.m) || by.set(x.m, new Map()).get(x.m)).set(x.p, x));
       return [...by].map(([id, at]) => { const a = [...at.values()]; return { m: id, desc: a[0].desc, uom: a[0].uom, at, k: MP.worst(a.map((x) => x.k)), to: sumQ(a, (x) => x.r && x.r.toOrder) }; }); };
@@ -266,7 +279,7 @@
     const drawOverview = (all, H) => {
       const bukan = (x) => [...x.at.values()].some((y) => y.r && y.r.rutin === false);
       const list = all.filter((x) => T.has(F, 'pos', x.k)).sort((a, b) => RANK[a.k] - RANK[b.k] || b.to - a.to), single = H.length === 1 ? H[0] : null;
-      T.table($('tb'), { rows: list, name: 'Material_Control_Overview', empty: 'Tidak ada material pada filter ini.', onRow: (x) => MP.detail(x.m), cols: [{ label: 'Material', w: 3, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || '')) }, oaCol((x) => x.m),
+      T.table($('tb'), { rows: list, name: 'Material_Control_Overview', empty: 'Tidak ada material pada filter ini.', onRow: (x) => MP.detail(x.m), cols: [pickCol, { label: 'Material', w: 3, get: (x) => x.desc, html: (x) => T.two(x.desc || x.m, x.m + ' · ' + (x.uom || ''), '', rinci(x.m)) }, oaCol((x) => x.m),
         ...H.map((p) => ({ label: p, type: 'num', w: 0.8, get: (x) => (x.at.has(p) ? x.at.get(p).stock : null), cls: (x) => (x.at.has(p) ? 'mx-' + (x.at.get(p).k || 'none') : ''), onCell: (x) => MP.detail(x.m, p, { tab: 'stok' }) })),
         { label: 'To Order', type: 'num', w: 0.8, get: (x) => x.to || null, cls: () => 'b', onCell: (x) => MP.detail(x.m, single, { tab: 'mrp' }) }, { label: 'Status', type: 'status', w: 1.2, get: (x) => posText(x.k, bukan(x)), html: (x) => posPill(x.k, bukan(x)), onCell: (x) => MP.detail(x.m, single, { tab: 'mrp' }) }] });
     };

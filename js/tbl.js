@@ -12,18 +12,18 @@
   // ---------- warna status (satu kamus untuk seluruh web) ----------
   // low = merah (segera), warn = kuning (perhatian), ok = hijau (aman), info = biru (di atas batas / berjalan), mute = abu-abu (netral)
   T.pill = (text, cls) => (text ? `<span class="pill ${cls || 'mute'}">${esc(text)}</span>` : '');
-  T.two = (main, sub, plant) => `<span class="two"><b>${esc(main)}</b><small>${esc(sub)}</small>${T.flag(sub, plant)}</span>`; // sel dua baris: nama + kode
+  T.two = (main, sub, plant, rinci) => `<span class="two${rinci ? ' rinci' : ''}"><b>${esc(main)}</b><small>${esc(sub)}</small>${T.flag(sub, plant, rinci)}</span>`; // sel dua baris: nama + kode
   // kolom kode asli di dokumen SAP; hanya muncul kalau ada baris yang kodenya diganti Peta KIMAP
   T.sap = (rows, of = (x) => x) => (rows.some((r) => of(r).kodeLama) ? [{ label: 'Kode SAP', w: 1.4, get: (r) => of(r).kodeLama || '' }] : []);
 
   // tanda "angka sudah dikonversi": muncul pada material yang digabung dari kode lama dengan satuan berbeda
-  T.flag = (text, plant) => { if (typeof S === 'undefined' || !S.kimap) return '';
+  T.flag = (text, plant, rinci) => { if (typeof S === 'undefined' || !S.kimap) return '';
     const c = (String(text).match(/\b[A-Z0-9]{10,12}\b/) || [])[0]; if (!c) return ''; // hanya kode pertama = kode baris itu
     const t = KM.tanda(S, c, plant || (String(text).match(/\b(W\d{3}|[A-Z]{2}\d{2})\b/) || [])[0]);
     if (t) return `<i class="uom-flag" title="${esc(t.ket)}">${t.teks}</i>`;
     const g = S.kimapGabung && S.kimapGabung.get(c); if (!g) return '';
     const cek = g.catatan ? `<i class="uom-flag" title="${esc(g.catatan)}">Cek RPA</i>` : '';
-    const lama = [...g.lama], dari = `<i class="uom-flag" title="${esc('Digabung dari ' + lama.join(', '))}">dari ${esc(lama[0])}${lama.length > 1 ? ' +' + (lama.length - 1) : ''}</i>`;
+    const lama = [...g.lama], dari = `<i class="uom-flag" title="${esc(rinci ? 'Stok per kode: ' + rinci : 'Digabung dari ' + lama.join(', '))}">${esc(rinci || 'dari ' + lama[0] + (lama.length > 1 ? ' +' + (lama.length - 1) : ''))}</i>`;
     if (!g.konversi) return dari + cek;
     return dari + cek + `<i class="uom-flag" title="${esc('Digabung dari ' + [...g.lama].join(', ') + '. Konversi: 1 ' + g.konversi.ul + ' = ' + g.konversi.f + ' ' + g.konversi.ub)}">⇄ ${esc(g.konversi.ul)}→${esc(g.konversi.ub)}</i>`; };
 
@@ -108,7 +108,7 @@
       el.querySelectorAll('th').forEach((th) => (th.onclick = () => { const i = +th.dataset.i; st.sort = st.sort && st.sort.i === i ? { i, dir: -st.sort.dir } : { i, dir: o.cols[i].type === 'num' || o.cols[i].type === 'date' ? -1 : 1 };
         const c = o.cols[i]; rows = o.rows.slice().sort((a, b) => cmp(c.get(a), c.get(b)) * st.sort.dir); st.page = 0; draw(); }));
       // klik sel: kolom dengan onCell membuka tujuannya sendiri (mis. Stok -> tab Stok); kolom lain memakai onRow
-      if (o.onRow || hasCell) el.querySelectorAll('tbody tr[data-k]').forEach((tr) => (tr.onclick = (e) => { const td = e.target.closest('td'), c = td ? o.cols[td.cellIndex] : null, r = part[+tr.dataset.k]; if (c && c.onCell) c.onCell(r); else if (o.onRow) o.onRow(r); }));
+      if (o.onRow || hasCell) el.querySelectorAll('tbody tr[data-k]').forEach((tr) => (tr.onclick = (e) => { const td = e.target.closest('td'), c = td ? o.cols[td.cellIndex] : null, r = part[+tr.dataset.k]; if (c && c.onCell) c.onCell(r, td); else if (o.onRow) o.onRow(r); }));
       T.bindPager(el, (p) => { st.page = p; draw(); });
       const x = el.querySelector('[data-x]'); if (x) x.onclick = () => { const aoa = [o.cols.map((c) => c.label)].concat(rows.map((r) => o.cols.map((c) => c.get(r)))); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa, { cellDates: true, dateNF: 'dd/mm/yyyy' }), 'Data'); XLSX.writeFile(wb, o.name + '.xlsx', { cellDates: true }); };
     };

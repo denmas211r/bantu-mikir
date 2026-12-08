@@ -105,8 +105,20 @@
       UI.seg(body.querySelector('#kdSeg'), [['item', `Item (${fmt(its.length, 0)})`], ['his', `PO/RO dari kontrak (${calls ? fmt(calls.length, 0) : '–'})`], ['sim', 'Simulasi RO']], k, (v) => show(v));
       const box = body.querySelector('#kdBody');
       if (k === 'sim') sim(box, plant);
-      else if (k === 'item') T.table(box, { rows: its, pageSize: 10, name: 'OA_' + doc + '_Item', onRow: (i) => i.material && MP.detail(i.material), cols: [{ label: 'Item', w: 0.6, get: (i) => i.item }, { label: 'Material', w: 3, get: (i) => i.desc, html: (i) => T.two(i.desc, i.material + ' · ' + (i.uom || '')) }, ...T.sap(its),
+      else if (k === 'item') {
+        const set = Object.assign({ oa: {}, mat: {} }, store.get('ltSet'));
+        const used = (m) => { const o = matIndex().map.get(m), r = o && [...o.mrp.values()][0]; return r && r.lt != null ? fmt(r.lt) + ' · ' + r.ltSrc : ''; };
+        const inp = (key, val, label) => `<input class="sq" type="number" min="0" step="any" data-lt="${esc(key)}" value="${val ?? ''}" placeholder="–" aria-label="${esc(label)}">`;
+        box.innerHTML = `<div class="seg-bar"><label class="chk">LT kontrak ini (bulan) ${inp('', set.oa[doc], 'LT kontrak (bulan)')}</label><span class="muted small">Dipakai MRP: isian material, lalu isian kontrak, lalu file MRP. Tersimpan di browser ini.</span></div><div></div>`;
+        const tb = box.lastElementChild;
+        T.table(tb, { rows: its, pageSize: 10, name: 'OA_' + doc + '_Item', onRow: (i) => i.material && MP.detail(i.material), cols: [{ label: 'Item', w: 0.6, get: (i) => i.item }, { label: 'Material', w: 3, get: (i) => i.desc, html: (i) => T.two(i.desc, i.material + ' · ' + (i.uom || '')) }, ...T.sap(its),
+        { label: 'LT isian (bln)', type: 'num', w: 1, get: (i) => set.mat[i.material], html: (i) => (i.material ? inp(i.material, set.mat[i.material], 'LT ' + i.material) : ''), onCell: () => {} }, { label: 'LT dipakai', w: 1.2, get: (i) => used(i.material), html: (i) => `<span data-ltu="${esc(i.material)}">${esc(used(i.material))}</span>` },
         { label: 'Harga', type: 'num', w: 1.1, get: (i) => i.price, html: (i) => esc(money(i.price, d.currency)) }, { label: 'Target qty', type: 'num', w: 0.9, get: (i) => i.targetQty }, { label: 'Terpakai', type: 'num', w: 0.9, get: (i) => i.releasedQty }, { label: 'Sisa qty', type: 'num', w: 0.9, get: (i) => i.openQty }] });
+        box.onchange = (e) => { const el = e.target.closest('input[data-lt]'); if (!el) return;
+          const v = parseFloat(el.value), to = el.dataset.lt ? set.mat : set.oa, key = el.dataset.lt || doc;
+          if (v >= 0) to[key] = v; else delete to[key];
+          window.ltSimpan(set); tb.querySelectorAll('[data-ltu]').forEach((s) => (s.textContent = used(s.dataset.ltu))); };
+      }
       else if (!calls) box.innerHTML = '<div class="hint">Butuh file ME2N untuk melihat PO/RO dari kontrak ini.</div>';
       else T.table(box, { rows: calls, pageSize: 10, name: 'OA_' + doc + '_PO_RO', onRow: (l) => l.material && MP.detail(l.material, l.plant), cols: [{ label: 'Tgl dokumen', type: 'date', w: 0.9, get: (l) => l.docDate }, { label: 'Dokumen', w: 1.1, get: (l) => l.doc + '/' + l.item },
         { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Material', w: 2.6, get: (l) => l.desc, html: (l) => T.two(l.desc, l.material, l.plant) }, ...T.sap(calls), { label: 'Nilai', type: 'num', w: 1.1, get: (l) => l.value, html: (l) => esc(money(l.value, l.currency)) }, { label: 'Sisa kirim', type: 'num', w: 0.8, get: (l) => l.openQty },
