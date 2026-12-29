@@ -223,7 +223,7 @@
     (MP.idx().it.get(m) || []).filter((i) => !p || i.plant === p).forEach((i) => (i.asal || [{ code: i.material, qty: nrm(i) }]).forEach((a) => q.set(a.code, (q.get(a.code) || 0) + (a.qty || 0))));
     return [...q].map(([c, v]) => (c === m ? 'baru' : c) + ': ' + fmt(v)).join(' · '); };
   PAGES.control = function () {
-    if (!S.mb52 && !S.mrpRes) { $('view').innerHTML = needFile('MB52 atau MRP', 'Material Control membaca stok (MB52) dan hasil MRP.'); return; }
+    if (!S.mb52 && !S.mrpRes) { $('view').innerHTML = needFile('MB52', 'Material Control membaca stok (MB52); MRP dihitung dari MB52 dan MB51.'); return; }
     const tab = ['dt', 'tl'].includes(S.mcTab) ? S.mcTab : 'ov', tlMode = S.tlMode === 'detail' ? 'detail' : 'simple', months = store.get('projN') === 6 ? 6 : 12;
     MP.zonaHook = () => PAGES.control();
     const F = (S.fc = S.fc || { q: '', plant: new Set(), pos: new Set() }), mi = matIndex().map, plants = [...S.mrpPlants].filter((p) => G.zonaOk(p)).sort();

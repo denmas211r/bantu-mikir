@@ -88,6 +88,17 @@
     return { lines, open };
   }
 
+  // Gabung MB25 per client. Reservasi bertanggal sebelum 2026 (belum dihapus di SAP) dibuang di sini, jadi tidak pernah masuk web.
+  function mergeMB25(parsed) {
+    const lines = [], open = new Map();
+    parsed.forEach(([wk, p]) => p.lines.forEach((l) => {
+      if (l.reqDate && l.reqDate.getFullYear() < 2026) return;
+      l.wk = wk; lines.push(l);
+      if (!l.finalIssue && !l.deleted && l.diff > 0 && l.material) { const k = l.material + '|' + l.plant; open.set(k, (open.get(k) || 0) + l.diff); }
+    }));
+    return { lines, open };
+  }
+
   // Expediting per dokumen PO/RO (header), dari ME2N + GR MB51
   function expediting(me2n, mb51, today = new Date(), opt = {}) {
     const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -137,6 +148,6 @@
     return ev.sort((a, b) => (a.date || 0) - (b.date || 0));
   }
 
-  root.Trace = { parseMB51, mergeMB51, finishMB51, parseMB25, expediting, traceMaterial, GI_TYPES };
+  root.Trace = { parseMB51, mergeMB51, finishMB51, parseMB25, mergeMB25, expediting, traceMaterial, GI_TYPES };
   if (typeof module !== 'undefined') module.exports = root.Trace;
 })(typeof window !== 'undefined' ? window : globalThis);

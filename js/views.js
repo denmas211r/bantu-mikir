@@ -15,13 +15,13 @@
       if (i.soh > 0 && o.price == null) { o.price = i.price; o.priceCur = stockCur(i.plant); }
     });
     if (S.mrpRes) for (const r of S.mrpRes.values()) { const o = g(r.material); o.desc = o.desc || r.desc; o.uom = o.uom || r.uom; o.mrp.set(r.plant, r); if (r.contract && !o.contract) o.contract = r.contract; }
-    // pemakaian bulanan per WK (PEP dari file MRP, PHE dari MB51)
-    const pep = S.mrpPEP || S.mrpWB, labels = { PEP: pep ? pep.monthLabels : [], PHE: S.mrpWB_PHE ? S.mrpWB_PHE.monthLabels : [] };
+    // pemakaian bulanan per WK (dari MB51)
+    const pep = S.mrpPEP, labels = { PEP: pep ? pep.monthLabels : [], PHE: S.mrpWB_PHE ? S.mrpWB_PHE.monthLabels : [] };
     [[pep, 'PEP'], [S.mrpWB_PHE, 'PHE']].forEach(([wb, wk]) => wb && wb.rows.forEach((r) => { const o = map.get(r.material); if (!o) return; o.useWK = o.useWK || {};
       const u = o.useWK[wk] || (o.useWK[wk] = new Array(labels[wk].length).fill(0)); r.usageAll.forEach((v, k) => (u[k] += Math.abs(v || 0))); }));
     if (S.me3n) map.forEach((o, m) => { if (!o.contract && S.me3n.pick.has(m)) o.contract = S.me3n.pick.get(m); });
     // nama di dokumen kode lama (sudah digabung) disimpan supaya tetap bisa dicari
-    [S.mb52 && S.mb52.asli, S.mb51 && S.mb51.moves, S.me2n && S.me2n.lines, S.mb25 && S.mb25.lines, S.mrpWB && S.mrpWB.asli].forEach((a) => a && a.forEach((x) => { const o = x.kodeLama && x.desc && map.get(x.material); if (o) (o.namaLama || (o.namaLama = new Set())).add(x.desc); }));
+    [S.mb52 && S.mb52.asli, S.mb51 && S.mb51.moves, S.me2n && S.me2n.lines, S.mb25 && S.mb25.lines].forEach((a) => a && a.forEach((x) => { const o = x.kodeLama && x.desc && map.get(x.material); if (o) (o.namaLama || (o.namaLama = new Set())).add(x.desc); }));
     map.forEach((o) => {
       let best = 9, ag = 9;
       homePlants().forEach((p) => {

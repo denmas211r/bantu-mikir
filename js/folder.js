@@ -27,7 +27,7 @@
     const out = [];
     for await (const [name, e] of h.entries()) {
       if (e.kind === 'file' && /\.(xlsx|xlsm|xls|md)$/i.test(name) && !name.startsWith('~$')) { const f = await e.getFile(); out.push({ name: prefix + name, file: f }); }
-      else if (e.kind === 'directory' && (depth < 1 || (depth < 2 && /^mb51[ _-]*(100|180)$/i.test(name)))) out.push(...(await listExcel(e, depth + 1, prefix + name + '/')));
+      else if (e.kind === 'directory' && (depth < 1 || (depth < 2 && /^mb51[ _-]*(100|180)/i.test(name)))) out.push(...(await listExcel(e, depth + 1, prefix + name + '/')));
     }
     return out;
   }

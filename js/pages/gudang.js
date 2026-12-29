@@ -63,7 +63,7 @@
           series: [{ type: 'pie', radius: ['52%', '78%'], center: ['50%', '44%'], data: agData, label: { show: false }, emphasis: { scale: true } }], graphic: [{ type: 'text', left: 'center', top: '38%', style: { text: short(total), fontSize: 15, fontWeight: 700, fill: '#1d2d3e', textAlign: 'center' } }] },
           (q) => list(`Aging ${q.name}`, Rs.filter((x) => x.ag === q.data.a), matCols, 'Aging_' + (q.data.a || 'tanpa_MRP')));
         const stData = ['low', 'min', 'ok', 'max'].map((k) => ({ name: MP.POS[k][0], value: M.filter((x) => x.k === k).length, k, itemStyle: { color: STC[k] } })).filter((d) => d.value > 0);
-        body('cSt').innerHTML = stData.length ? '<div class="chart"></div>' : '<p class="muted pad">Butuh file MRP.</p>';
+        body('cSt').innerHTML = stData.length ? '<div class="chart"></div>' : '<p class="muted pad">Butuh file MB52 dan MB51.</p>';
         if (stData.length) mk(body('cSt').firstChild, { tooltip: { trigger: 'item', formatter: (q) => `${esc(q.name)}<br><b>${fmt(q.value, 0)}</b> material x plant (${fmt(q.percent, 1)}%)` }, legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
           series: [{ type: 'pie', radius: ['52%', '78%'], center: ['50%', '44%'], data: stData, label: { show: false } }], graphic: [{ type: 'text', left: 'center', top: '38%', style: { text: fmt(M.length, 0), fontSize: 20, fontWeight: 700, fill: '#1d2d3e', textAlign: 'center' } }] },
           (q) => toCtl(null, [q.data.k]));

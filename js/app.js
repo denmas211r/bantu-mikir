@@ -133,7 +133,7 @@ function route() {
 }
 
 // ---------- Hitung ulang semua (MB52 + MRP + pengaturan) ----------
-// MRP per WK: PEP dari file MRP; PHE dihitung dari MB52 + MB51 client 180 (sementara, sampai file MRP PHE dibuat)
+// MRP per WK dihitung dari MB52 + MB51 (tarikan SAP); file MRP hanya sumber lead time
 // Pilihan penggabungan KIMAP dari pop-up material (browser ini saja): bangun ulang peta lalu hitung ulang
 window.ltSimpan = (set) => { store.set('ltSet', set); recompute(); }; // LT isian dari halaman Kontrak (browser ini saja)
 window.kimapSetPilih = (list) => { S.kimapPilih = list; store.set('kimapPilih', list); if (S.kimapRaw) S.kimap = KM.build(S.kimapRaw, list); recompute(); };
@@ -144,21 +144,19 @@ function recompute() {
   const stockMap = S.mb52 ? new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i.sohNormal != null ? i.sohNormal : i.soh])) : null;
   const pickOf = (wk) => (S.me3n ? (S.me3n.pickWK && S.me3n.pickWK[wk]) || new Map() : null);
   const common = { stockMap, tko: S.set.tko, ospoMap: S.me2n ? S.me2n.ospo : null, mb25Map: resMapMRP(), nowYM: new Date().getFullYear() * 12 + new Date().getMonth(), chemFn: Master.isChemMG, ltSet: store.get('ltSet') };
-  const res = new Map(); S.mrpWB_PHE = null;
-  // SAP (MB51) jadi sumber utama histori PEP; bulan yang tidak tercakup MB51 tetap dari file MRP
-  S.mrpPEP = S.mrpWB;
-  if (S.mrpWB && S.mb51 && S.mb51.moves) { const mv = S.mb51.moves.filter((m) => wkOfPlant(m.plant) === 'PEP'); if (mv.length) S.mrpPEP = MRP.overlayMB51(S.mrpWB, mv, Master.isMrpUsage, S.set.pheLT || 3, common.nowYM); }
-  if (S.mrpPEP) MRP.run(S.mrpPEP, Object.assign({}, common, { method: S.set.method, contractPick: pickOf('PEP') })).forEach((v, k) => res.set(k, v));
-  const pheStock = S.raw.mb52 && S.raw.mb52.PHE;
-  if (pheStock) {
-    const wb = (S.mrpWB_PHE = MRP.fromMoves({ items: pheStock.items, moves: (S.raw.mb51 && S.raw.mb51.PHE && S.raw.mb51.PHE.moves) || [], ltMaster: S.mrpWB ? S.mrpWB.lt : null,
-      ltDefault: S.set.pheLT || 3, isUsage: Master.isMrpUsage, wk: 'PHE', nowYM: common.nowYM }));
-    const n = Math.max(1, Math.min((S.set.tko || {}).amuMonths || MRP.TKO_DEFAULT.amuMonths, wb.monthLabels.length)); // jendela AMU sama dengan PEP
+  const res = new Map(); S.mrpPEP = S.mrpWB_PHE = null;
+  ['PEP', 'PHE'].forEach((wk) => {
+    const stock = S.raw.mb52 && S.raw.mb52[wk];
+    if (!stock) return;
+    const wb = MRP.fromMoves({ items: stock.items, moves: (S.raw.mb51 && S.raw.mb51[wk] && S.raw.mb51[wk].moves) || [], ltMaster: S.mrpWB ? S.mrpWB.lt : null,
+      ltDefault: S.set.pheLT || 3, isUsage: Master.isMrpUsage, wk, nowYM: common.nowYM });
+    if (wk === 'PEP') S.mrpPEP = wb; else S.mrpWB_PHE = wb;
+    const n = Math.max(1, Math.min((S.set.tko || {}).amuMonths || MRP.TKO_DEFAULT.amuMonths, wb.monthLabels.length));
     const tko = Object.assign({}, S.set.tko, { amuMonths: n, amuDivisor: Math.min(n, wb.monthsSpan) });
-    MRP.run(wb, Object.assign({}, common, { method: 'tko', tko, contractPick: pickOf('PHE') })).forEach((v, k) => res.set(k, v));
+    MRP.run(wb, Object.assign({}, common, { method: S.set.method, tko, contractPick: pickOf(wk) })).forEach((v, k) => res.set(k, v));
     // plant PHE otomatis dipantau MRP saat pertama kali muncul
-    if (!store.get('mrpPlantsPHE')) { pheStock.items.forEach((i) => S.mrpPlants.add(i.plant)); store.set('mrpPlants', [...S.mrpPlants]); store.set('mrpPlantsPHE', true); }
-  }
+    if (wk === 'PHE' && !store.get('mrpPlantsPHE')) { stock.items.forEach((i) => S.mrpPlants.add(i.plant)); store.set('mrpPlants', [...S.mrpPlants]); store.set('mrpPlantsPHE', true); }
+  });
   if (!res.size) { S.mrpRes = null; S.mrp = null; return; }
   // info stok lain (tidak dihitung MRP, tetap ditampilkan): in transit dan valuation type selain ZNORMAL
   if (S.mb52) { const im = new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i]));
@@ -186,19 +184,18 @@ function outUseMap() {
   }
   return lastUse;
 }
-// Reservasi untuk MRP: hanya yang masih terbuka dan tanggal kebutuhannya 2026 ke atas. Opsi di Pengaturan atau toolbar Material Control: useRes = false berarti reservasi tidak dihitung.
-const RES_FROM_YEAR = 2026;
+// Reservasi untuk MRP: hanya yang masih terbuka (sebelum 2026 sudah dibuang di Trace.mergeMB25). Opsi di Pengaturan atau toolbar Material Control: useRes = false berarti reservasi tidak dihitung.
 function resMapMRP() {
   if (S.set.useRes === false) return new Map();
   if (!S.mb25) return null;
   const m = new Map();
-  S.mb25.lines.forEach((l) => { if (!resvOpen(l) || !l.material || (l.reqDate && l.reqDate.getFullYear() < RES_FROM_YEAR)) return; const k = l.material + '|' + l.plant; m.set(k, (m.get(k) || 0) + l.diff); });
+  S.mb25.lines.forEach((l) => { if (!resvOpen(l) || !l.material) return; const k = l.material + '|' + l.plant; m.set(k, (m.get(k) || 0) + l.diff); });
   return m;
 }
 function betterAging(res) {
   const lastUse = outUseMap();
   const now = new Date(), nowYM = now.getFullYear() * 12 + now.getMonth();
-  const wbOf = (r) => (r.wk === 'PHE' ? S.mrpWB_PHE : S.mrpPEP || S.mrpWB);
+  const wbOf = (r) => (r.wk === 'PHE' ? S.mrpWB_PHE : S.mrpPEP);
   res.forEach((r) => {
     r.agingMRP = r.aging; r.sinceMRP = r.since; r.kelasMat = /project/i.test(r.cat || '') ? 'Project' : r.cat ? 'MRO' : '';
     let last = lastUse.get(r.plant + '|' + r.material) ?? -1;
@@ -255,7 +252,7 @@ const STOK_LAIN_COL = ['Stok lain', stokLain, 'num', stokLainN];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const mrpRows = () => (S.mrpRes ? [...S.mrpRes.values()].filter((r) => r.wk === S.mrpWK && S.mrpPlants.has(r.plant)) : []);
 const mrpNote = () => { if (S.mrpWK !== 'PHE' || !S.mrpWB_PHE) return ''; const w = S.mrpWB_PHE;
-  return `<div class="banner warn"><span>MRP WK PHE sementara dihitung dari MB52 + MB51 client 180 (histori ${esc(w.window[0])} s.d. ${esc(w.window[1])}, ${fmt(w.monthsSpan, 1)} bulan). ${w.histShort ? 'Histori masih pendek, jadi AMU dan aging belum bisa diandalkan. ' : ''}Lead time dari master MRP PEP kalau kode materialnya sama, selain itu ${fmt(S.set.pheLT || 3, 1)} bulan (atur di <a href="#/pengaturan">Pengaturan</a>).</span></div>`; };
+  return `<div class="banner warn"><span>MRP WK PHE dihitung dari MB52 + MB51 client 180 (histori ${esc(w.window[0])} s.d. ${esc(w.window[1])}, ${fmt(w.monthsSpan, 1)} bulan). ${w.histShort ? 'Histori masih pendek, jadi AMU dan aging belum bisa diandalkan. ' : ''}Lead time dari file MRP PEP kalau kode materialnya sama, selain itu ${fmt(S.set.pheLT || 3, 1)} bulan (atur di <a href="#/pengaturan">Pengaturan</a>).</span></div>`; };
 
 // ---------- Muat file (dua client SAP: 100 = WK PEP, 180 = WK PHE) ----------
 const CLIENT_WK = { '100': 'PEP', '180': 'PHE' };
@@ -297,11 +294,7 @@ const MERGE = {
     });
     return { moves, gr, range: lo ? [lo, hi] : null };
   },
-  mb25(parts) {
-    const lines = [], open = new Map();
-    parts.forEach(([wk, p]) => { p.lines.forEach((l) => { l.wk = wk; lines.push(l); }); p.open.forEach((v, k) => open.set(k, (open.get(k) || 0) + v)); });
-    return { lines, open };
-  },
+  mb25: (parts) => Trace.mergeMB25(parts),
 };
 const PARSE = { mb52: (b) => Parser.parseMB52(XLSX, b), me3n: (b) => Contract.parseME3N(XLSX, b), me2n: (b) => Contract.parseME2N(XLSX, b), mb51: (b) => Trace.parseMB51(XLSX, b), mb25: (b) => Trace.parseMB25(XLSX, b) };
 // baca Excel lewat cache terenkripsi (file yang sama tidak dibaca ulang)
@@ -325,7 +318,7 @@ async function loadSAP(k, file) {
 const loadMB52 = (f) => loadSAP('mb52', f), loadME3N = (f) => loadSAP('me3n', f), loadME2N = (f) => loadSAP('me2n', f), loadMB51 = (f) => loadSAP('mb51', f), loadMB25 = (f) => loadSAP('mb25', f);
 async function loadPeta(file) { S.kimapRaw = await parseFile('peta', file, (b) => KM.parse(XLSX, b)); S.kimap = KM.build(S.kimapRaw, S.kimapPilih); srcMark('peta', file, 'PEP'); }
 async function loadDS(file) { S.ds = await parseFile('ds', file, (b) => DS.parseDS(XLSX, b)); S.ver = (S.ver || 0) + 1; srcMark('ds', file); }
-async function loadMRP(file) { S.mrpWB = await parseFile('mrp', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
+async function loadMRP(file) { S.mrpWB = await parseFile('mrplt', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
 function srcMark(k, file, wk = '') { S.src[k] = S.src[k] || {}; const key = k === 'mb51' ? wk + '|' + file.name : wk || '-'; S.src[k][key] = { name: file.name, at: new Date(), wk }; }
 const wkOfPlant = (p) => (S.plantWK && S.plantWK.get(p)) || (Master.PHE_PLANT[p] ? 'PHE' : DEFAULT_ZONA[p] ? 'PEP' : '');
 const stockCur = (p) => ((S.set.wkCur || {})[wkOfPlant(p)] || 'IDR');

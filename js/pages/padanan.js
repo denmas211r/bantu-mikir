@@ -71,7 +71,7 @@
 
   PAGES.padanan = function () {
     const host = $('view'); MP.zonaHook = () => PAGES.padanan();
-    if (!S.mb52 && !S.mrpRes) { host.innerHTML = needFile('MB52 atau MRP', 'Padanan KIMAP dihitung dari daftar material di MB52 dan MRP.'); return; }
+    if (!S.mb52 && !S.mrpRes) { host.innerHTML = needFile('MB52', 'Padanan KIMAP dihitung dari daftar material di MB52.'); return; }
     const F = (S.fpd = S.fpd || { q: '', tipe: new Set() });
     host.innerHTML = '<div id="pdK"></div><div id="pdF"></div><div id="pdT"></div>';
     const G0 = groups(), inWK = (g) => S.wkSel === 'all' || g.members.every((e) => e.wk === S.wkSel);

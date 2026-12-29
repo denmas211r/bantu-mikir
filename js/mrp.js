@@ -117,46 +117,24 @@
     return out;
   }
 
-  // Baca file MRP: sheet MRP (histori + stock/OSPO/MB25) dan LeadTime (LT, contract, OA)
+  // File MRP hanya dipakai untuk lead time (sheet LeadTime). Histori, stok, PO, kontrak, dan hitungan berasal dari tarikan SAP.
   function parseWorkbook(XLSX, buf) {
-    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', sheets: ['MRP', 'LeadTime'] });
-    if (!wb.Sheets.MRP) throw new Error('Sheet "MRP" tidak ditemukan.');
-    const aoa = (n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', sheets: ['LeadTime'] });
+    if (!wb.Sheets.LeadTime) throw new Error('Sheet "LeadTime" tidak ditemukan.');
+    const a = XLSX.utils.sheet_to_json(wb.Sheets.LeadTime, { header: 1, raw: true, defval: null });
     const s = (v) => (v == null ? '' : String(v).trim());
-    const n = (v) => { const x = typeof v === 'number' ? v : Number(v); return isFinite(x) ? x : 0; };
-
-    // --- LeadTime (master material) ---
-    const lt = new Map(), ltByKimap = new Map();
-    if (wb.Sheets.LeadTime) {
-      const a = aoa('LeadTime'); const hi = a.findIndex((r) => r && r.map(s).includes('Material') && r.map(s).includes('Lead Time'));
-      const H = a[hi].map(s); const c = (k) => H.indexOf(k);
-      for (const r of a.slice(hi + 1)) {
-        const mat = s(r[c('Material')]); if (!mat) continue;
-        const rec = { material: mat, kimap: s(r[c('KIMAP Final')]), desc: s(r[c('Description')]), lt: r[c('Lead Time')] === '' || r[c('Lead Time')] == null ? null : n(r[c('Lead Time')]),
-          cat: s(r[c('Mat Category')]), hasContract: s(r[c('Has Contract?')]), oa: s(r[c('No.OA')]).replace(/^#.*$/, ''), pic: s(r[c('PIC Kontrak')]).replace(/^#.*$/, ''),
-          sisaHari: typeof r[c('Sisa Hari')] === 'number' ? r[c('Sisa Hari')] : null };
-        if (!lt.has(mat)) lt.set(mat, rec);
-        if (rec.kimap && !ltByKimap.has(rec.kimap)) ltByKimap.set(rec.kimap, rec);
-      }
-    }
-
-    // --- MRP ---
-    const a = aoa('MRP'); const hi = a.findIndex((r) => r && r.map(s).includes('Plnt') && r.map(s).includes('Material'));
-    if (hi < 0) throw new Error('Header sheet MRP tidak ditemukan.');
-    const H = a[hi].map(s); const c = (k) => H.indexOf(k);
-    const monthIdx = H.map((h, i) => (isMonth(h) ? i : -1)).filter((i) => i >= 0);
-    const last36 = monthIdx.slice(-36); const monthLabels = monthIdx.map((i) => H[i]);
-    const rows = [];
+    const hi = a.findIndex((r) => r && r.map(s).includes('Material') && r.map(s).includes('Lead Time'));
+    if (hi < 0) throw new Error('Header sheet LeadTime tidak ditemukan.');
+    const H = a[hi].map(s), c = (k) => H.indexOf(k), lt = new Map(), alias = [];
     for (const r of a.slice(hi + 1)) {
-      const mat = s(r[c('Material')]), plant = s(r[c('Plnt')]); if (!mat || !plant) continue;
-      rows.push({
-        material: mat, plant, kimap: s(r[c('KIMAP Final')]), desc: s(r[c('Description')]), uom: s(r[c('UoE')]), field: s(r[c('Field')]), cat: s(r[c('Cat')]),
-        usage36: last36.map((i) => n(r[i])), usageAll: monthIdx.map((i) => n(r[i])),
-        stock: n(r[c('Stock')]), ospo: n(r[c('OS PO/RO')]), mb25: n(r[c('MB25')]),
-        excel: { amu: n(r[c('AMU')]), aging: s(r[c('Aging')]), min2: r[c('Min2')], max2: r[c('Max2')], toOrder: n(r[c('To Order')]) },
-      });
+      const mat = s(r[c('Material')]), v = r[c('Lead Time')];
+      if (!mat || v === '' || v == null || !isFinite(Number(v))) continue;
+      const rec = { material: mat, lt: Number(v) }, kimap = s(r[c('KIMAP Final')]);
+      if (!lt.has(mat)) lt.set(mat, rec);
+      if (kimap) alias.push([kimap, rec]);
     }
-    return { rows, lt, ltByKimap, monthLabels, window: [H[last36[0]], H[last36[last36.length - 1]]] };
+    alias.forEach(([k, rec]) => { if (!lt.has(k)) lt.set(k, Object.assign({}, rec, { material: k })); });
+    return { lt };
   }
 
   // Jalankan mesin untuk semua baris. stockMap (opsional) = stok dari MB52 upload
@@ -195,9 +173,9 @@
     return out;
   }
 
-  // Bangun input MRP dari MB52 + MB51 (untuk WK yang belum punya file MRP, mis. WK PHE).
+  // Bangun input MRP dari MB52 + MB51 (dipakai WK PEP dan PHE).
   // usage = gerakan yang lolos isUsage (default: Own Use + Return tanpa network/proyek), dijumlah per bulan per Material+Plant.
-  // LT: dari master LeadTime file MRP lain (kalau kode material sama), selain itu ltDefault.
+  // LT: dari sheet LeadTime file MRP (kalau kode material sama), selain itu ltDefault.
   function fromMoves({ items = [], moves = [], ltMaster = null, ltDefault = 3, isUsage, wk = 'PHE', nowYM = null }) {
     const ym = (d) => String(d.getFullYear() % 100).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0');
     const use = moves.filter((m) => m.date && m.material && (isUsage ? isUsage(m) : false));
@@ -225,34 +203,6 @@
       monthsSpan: span, histShort: span < 12, usageMoves: use.length };
   }
 
-  // SAP sebagai sumber utama histori (WK PEP): bulan yang ada di MB51 memakai pemakaian MB51, bulan lain tetap dari file MRP (Excel).
-  // File MRP hanya acuan: material di luar file yang punya pemakaian rutin 24 bulan terakhir (FS/MD) ikut ditambahkan.
-  // Bulan pertama MB51 yang tanggal awalnya lewat tanggal 7 dianggap belum penuh, jadi tidak dipakai.
-  function overlayMB51(wb, moves, isUsage, ltDefault = 3, nowYM = null) {
-    const ok = moves.filter((m) => m.date); if (!wb.monthLabels.length || !ok.length) return wb;
-    const key = (d) => d.getFullYear() * 12 + d.getMonth(), lk = (l) => { const [y, mo] = String(l).split('-').map(Number); return (2000 + y) * 12 + mo - 1; };
-    const lab = (k) => String((Math.floor(k / 12)) % 100).padStart(2, '0') + '-' + String((k % 12) + 1).padStart(2, '0');
-    let min = ok[0].date, max = ok[0].date; ok.forEach((m) => { if (m.date < min) min = m.date; if (m.date > max) max = m.date; });
-    const k0 = key(min) + (min.getDate() > 7 ? 1 : 0), k1 = key(max); if (k0 > k1) return wb;
-    const ada = new Set(ok.filter((m) => key(m.date) >= k0).map((m) => m.plant + '|' + key(m.date))), bulan = new Set([...ada].map((x) => +x.split('|')[1])); // plant-bulan yang tidak ditarik tidak boleh dianggap nol
-    const labels = wb.monthLabels.slice(); let last = lk(labels[labels.length - 1]); while (last < k1) { last++; labels.push(lab(last)); }
-    const base = last - labels.length + 1, at = (k) => k - base, pad = labels.length - wb.monthLabels.length;
-    const rows = new Map(), lt = new Map(wb.lt);
-    wb.rows.forEach((r, n) => { const k = r.material + '|' + r.plant, u = r.usageAll.map(Math.abs).concat(new Array(pad).fill(0)); // file MRP menulis pemakaian sebagai minus
-      bulan.forEach((q) => { if (at(q) >= 0 && ada.has(r.plant + '|' + q)) u[at(q)] = 0; }); rows.set(k + '#' + n, Object.assign({}, r, { usageAll: u })); });
-    const head = new Map(); rows.forEach((r, id) => { const k = id.split('#')[0]; if (!head.has(k)) head.set(k, r); });
-    let used = 0; const baru = new Map();
-    moves.forEach((m) => { if (!m.date || !m.material || !isUsage(m)) return; const q = key(m.date); if (!ada.has(m.plant + '|' + q) || at(q) < 0) return; const k = m.material + '|' + m.plant; let r = head.get(k) || baru.get(k);
-      if (!r) baru.set(k, (r = { material: m.material, plant: m.plant, kimap: '', desc: '', uom: '', field: '', cat: 'MRO', usageAll: new Array(labels.length).fill(0), stock: 0, ospo: 0, mb25: 0, excel: {}, auto: true }));
-      if (r.auto) { if (!r.desc || !m.kodeLama) r.desc = m.desc || r.desc; r.uom = r.uom || m.uom || ''; } // nama kode baru diutamakan
-      r.usageAll[at(q)] += -(m.qty || 0); used++; });
-    const rapi = (r) => { r.usageAll = r.usageAll.map((v) => Math.max(0, v)); r.usage36 = new Array(Math.max(0, 36 - r.usageAll.length)).fill(0).concat(r.usageAll.slice(-36)); return r; };
-    const now = nowYM != null ? nowYM : k1, tambah = [...baru.values()].map(rapi).filter((r) => r.usageAll.some((v, i) => v > 0 && now - (base + i) < 24));
-    tambah.forEach((r) => { if (!lt.has(r.material)) lt.set(r.material, { material: r.material, lt: ltDefault, cat: 'MRO', hasContract: '', ltDefault: true }); });
-    const out = [...rows.values()].map(rapi).concat(tambah);
-    return Object.assign({}, wb, { rows: out, lt, monthLabels: labels, window: [labels[Math.max(0, labels.length - 36)], labels[labels.length - 1]], sap: { dari: lab(k0), sampai: lab(k1), baris: used, tambahan: tambah.length, kosong: Array.from({ length: k1 - k0 + 1 }, (_, i) => k0 + i).filter((q) => !bulan.has(q)).map(lab) } });
-  }
-
-  root.MRP = { fromMoves, overlayMB51, calc, calcTKO, agingTKO, TKO_DEFAULT, parseWorkbook, run, agingOf, roundup };
+  root.MRP = { fromMoves, calc, calcTKO, agingTKO, TKO_DEFAULT, parseWorkbook, run, agingOf, roundup };
   if (typeof module !== 'undefined') module.exports = root.MRP;
 })(typeof window !== 'undefined' ? window : globalThis);
