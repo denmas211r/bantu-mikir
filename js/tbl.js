@@ -12,20 +12,7 @@
   // ---------- warna status (satu kamus untuk seluruh web) ----------
   // low = merah (segera), warn = kuning (perhatian), ok = hijau (aman), info = biru (di atas batas / berjalan), mute = abu-abu (netral)
   T.pill = (text, cls) => (text ? `<span class="pill ${cls || 'mute'}">${esc(text)}</span>` : '');
-  T.two = (main, sub, plant, rinci) => `<span class="two${rinci ? ' rinci' : ''}"><b>${esc(main)}</b><small>${esc(sub)}</small>${T.flag(sub, plant, rinci)}</span>`; // sel dua baris: nama + kode
-  // kolom kode asli di dokumen SAP; hanya muncul kalau ada baris yang kodenya diganti Peta KIMAP
-  T.sap = (rows, of = (x) => x) => (rows.some((r) => of(r).kodeLama) ? [{ label: 'Kode SAP', w: 1.4, get: (r) => of(r).kodeLama || '' }] : []);
-
-  // tanda "angka sudah dikonversi": muncul pada material yang digabung dari kode lama dengan satuan berbeda
-  T.flag = (text, plant, rinci) => { if (typeof S === 'undefined' || !S.kimap) return '';
-    const c = (String(text).match(/\b[A-Z0-9]{10,12}\b/) || [])[0]; if (!c) return ''; // hanya kode pertama = kode baris itu
-    const t = KM.tanda(S, c, plant || (String(text).match(/\b(W\d{3}|[A-Z]{2}\d{2})\b/) || [])[0]);
-    if (t) return `<i class="uom-flag" title="${esc(t.ket)}">${t.teks}</i>`;
-    const g = S.kimapGabung && S.kimapGabung.get(c); if (!g) return '';
-    const cek = g.catatan ? `<i class="uom-flag" title="${esc(g.catatan)}">Cek RPA</i>` : '';
-    const lama = [...g.lama], dari = `<i class="uom-flag" title="${esc(rinci ? 'Stok per kode: ' + rinci : 'Digabung dari ' + lama.join(', '))}">${esc(rinci || 'dari ' + lama[0] + (lama.length > 1 ? ' +' + (lama.length - 1) : ''))}</i>`;
-    if (!g.konversi) return dari + cek;
-    return dari + cek + `<i class="uom-flag" title="${esc('Digabung dari ' + [...g.lama].join(', ') + '. Konversi: 1 ' + g.konversi.ul + ' = ' + g.konversi.f + ' ' + g.konversi.ub)}">⇄ ${esc(g.konversi.ul)}→${esc(g.konversi.ub)}</i>`; };
+  T.two = (main, sub) => `<span class="two"><b>${esc(main)}</b><small>${esc(sub)}</small></span>`; // sel dua baris: nama + kode
 
   // ---------- kartu ringkas ----------
   // tiles: [[label, nilai (html), keterangan, kelas k-low|k-min|k-ok|k-max, nilaiFilter?]]
@@ -81,7 +68,7 @@
   };
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   T.inRange = (d, st) => { if (!st.from && !st.to) return true; if (!(d instanceof Date) || isNaN(d)) return false; const s = ymd(d); return (!st.from || s >= st.from) && (!st.to || s <= st.to); };
-  T.match = (text, q) => !q || hit(text + (typeof S !== 'undefined' && root.KM ? KM.extra(S, text) : ''), expand(q)); // kode lama menemukan kode baru dan sebaliknya; // cari dengan sinonim (laker = bearing)
+  T.match = (text, q) => !q || hit(text + ' ' + (root.Jembatan ? Jembatan.teksLama(typeof S !== 'undefined' ? S : null, text) : ''), expand(q)); // cari dengan sinonim (laker = bearing)
 
   // ---------- tabel ----------
   // pagination bernomor (halaman dihitung dari 0). Paling banyak 7 kotak: 1 … 4 5 6 … 20

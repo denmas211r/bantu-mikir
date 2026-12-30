@@ -64,7 +64,7 @@
       const r = aoa[i]; const plant = str(g(r, 'plnt')); const mat = str(g(r, 'material'));
       if (!plant || !mat) continue;
       map.set(plant + '|' + mat, {
-        kimap: str(g(r, 'kimap final')), desc: str(g(r, 'description')), field: str(g(r, 'field')), cat: str(g(r, 'cat')),
+        desc: str(g(r, 'description')), field: str(g(r, 'field')), cat: str(g(r, 'cat')),
         // Min/Max final = kolom Min2/Max2 (hanya diisi untuk Aging FS/MD); Min/Max biasa = hitungan antara
         lt: num(g(r, 'lt')), amu: Math.abs(num(g(r, 'amu'))), aging: str(g(r, 'aging')),
         min: num(g(r, 'min2' in c ? 'min2' : 'min')), max: num(g(r, 'max2' in c ? 'max2' : 'max')),

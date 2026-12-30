@@ -8,10 +8,9 @@ const now = 2026 * 12 + 11; // Des 2026
 // file MRP: hanya lead time yang diambil, sheet MRP diabaikan
 const book = XLSX.utils.book_new(), sheet = (n, a) => XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(a), n);
 sheet('MRP', [['Plnt', 'Material', 'Stock', '26-01'], ['W101', 'Z', 99, -99]]);
-sheet('LeadTime', [['Material', 'KIMAP Final', 'Lead Time'], ['B', 'BBARU', 4]]);
+sheet('LeadTime', [['Material', 'Lead Time'], ['B', 4]]);
 const file = MRP.parseWorkbook(XLSX, XLSX.write(book, { type: 'array', bookType: 'xlsx' }));
 assert.deepStrictEqual(Object.keys(file), ['lt']);
-assert.strictEqual(file.lt.get('BBARU').lt, 4);
 
 const moves = [move('A', 2022, 1, 24), move('A', 2026, 11, 2), move('B', 2026, 3, 4), move('C', 2022, 1, 9)];
 const wb = MRP.fromMoves({ items: [{ material: 'C', plant: 'W101', soh: 5 }], moves, ltMaster: file.lt, isUsage: () => true, nowYM: now, wk: 'PEP' });

@@ -21,7 +21,6 @@
       const u = o.useWK[wk] || (o.useWK[wk] = new Array(labels[wk].length).fill(0)); r.usageAll.forEach((v, k) => (u[k] += Math.abs(v || 0))); }));
     if (S.me3n) map.forEach((o, m) => { if (!o.contract && S.me3n.pick.has(m)) o.contract = S.me3n.pick.get(m); });
     // nama di dokumen kode lama (sudah digabung) disimpan supaya tetap bisa dicari
-    [S.mb52 && S.mb52.asli, S.mb51 && S.mb51.moves, S.me2n && S.me2n.lines, S.mb25 && S.mb25.lines].forEach((a) => a && a.forEach((x) => { const o = x.kodeLama && x.desc && map.get(x.material); if (o) (o.namaLama || (o.namaLama = new Set())).add(x.desc); }));
     map.forEach((o) => {
       let best = 9, ag = 9;
       homePlants().forEach((p) => {
@@ -314,7 +313,7 @@
       const inn = rows.filter((x) => x.m.qty > 0), out = rows.filter((x) => x.m.qty < 0), use = rows.filter((x) => x.cat === 'Own Use'), v = (l) => money(l.reduce((a, x) => a + x.idr, 0), 'IDR');
       $('kp').innerHTML = T.kpis([['Gerakan', fmt(rows.length, 0), F.from || F.to ? (F.from || '…') + ' s.d. ' + (F.to || '…') : 'semua tanggal'], ['Barang masuk', v(inn), fmt(inn.length, 0) + ' gerakan'], ['Barang keluar', v(out), fmt(out.length, 0) + ' gerakan'], ['Pemakaian (Own Use)', v(use), fmt(use.length, 0) + ' gerakan']]);
       T.table($('tb'), { rows, name: 'Keluar_Masuk_Barang', empty: 'Tidak ada gerakan pada filter ini.', onRow: (x) => MP.detail(x.m.material, x.m.plant, { tab: 'trx' }), cols: [
-        { label: 'Tanggal', type: 'date', w: 0.9, get: (x) => x.m.date }, { label: 'Plant', w: 0.6, get: (x) => x.m.plant }, { label: 'Material', w: 3, get: (x) => x.m.desc, html: (x) => T.two(x.m.desc || x.m.material, x.m.material, x.m.plant) }, ...T.sap(rows, (x) => x.m),
+        { label: 'Tanggal', type: 'date', w: 0.9, get: (x) => x.m.date }, { label: 'Plant', w: 0.6, get: (x) => x.m.plant }, { label: 'Material', w: 3, get: (x) => x.m.desc, html: (x) => T.two(x.m.desc || x.m.material, x.m.material, x.m.plant) }, 
         { label: 'Kategori', w: 1.2, get: (x) => catName(x.cat) }, { label: 'Qty', type: 'num', w: 0.8, get: (x) => x.m.qty, cls: (x) => (x.m.qty < 0 ? 'neg' : '') }, { label: 'Nilai', type: 'num', w: 1.1, get: (x) => x.m.amount, html: (x) => money(x.m.amount, x.cur) },
         { label: 'Dokumen', w: 1, get: (x) => x.m.matDoc }] });
     };

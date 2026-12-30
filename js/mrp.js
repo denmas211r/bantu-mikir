@@ -125,15 +125,12 @@
     const s = (v) => (v == null ? '' : String(v).trim());
     const hi = a.findIndex((r) => r && r.map(s).includes('Material') && r.map(s).includes('Lead Time'));
     if (hi < 0) throw new Error('Header sheet LeadTime tidak ditemukan.');
-    const H = a[hi].map(s), c = (k) => H.indexOf(k), lt = new Map(), alias = [];
+    const H = a[hi].map(s), c = (k) => H.indexOf(k), lt = new Map();
     for (const r of a.slice(hi + 1)) {
       const mat = s(r[c('Material')]), v = r[c('Lead Time')];
       if (!mat || v === '' || v == null || !isFinite(Number(v))) continue;
-      const rec = { material: mat, lt: Number(v) }, kimap = s(r[c('KIMAP Final')]);
-      if (!lt.has(mat)) lt.set(mat, rec);
-      if (kimap) alias.push([kimap, rec]);
+      if (!lt.has(mat)) lt.set(mat, { material: mat, lt: Number(v) });
     }
-    alias.forEach(([k, rec]) => { if (!lt.has(k)) lt.set(k, Object.assign({}, rec, { material: k })); });
     return { lt };
   }
 
@@ -150,12 +147,12 @@
     for (let r of rows) {
       const key = r.material + '|' + r.plant;
       if (out.has(key)) continue; // baris duplikat → satu hasil (AMU sudah dijumlah)
-      const master = lt.get(r.material); const ltRow = r.kimap ? wbData.ltByKimap.get(r.kimap) : null;
+      const master = lt.get(r.material);
       const stock = opt.stockMap && opt.stockMap.has(key) ? opt.stockMap.get(key) : opt.stockMap ? 0 : r.stock;
       // Kontrak & OS PO terbaru: kalau file ME3N/ME2N dimuat, pakai itu (lebih baru dari isi file MRP)
-      const kp = opt.contractPick ? opt.contractPick.get(r.material) || (r.kimap && opt.contractPick.get(r.kimap)) : null;
+      const kp = opt.contractPick ? opt.contractPick.get(r.material) : null;
       const set = opt.ltSet || {}, lm = (set.mat || {})[r.material], lo = kp ? (set.oa || {})[kp.doc] : null; // isian di halaman Kontrak
-      const ltv = lm ?? lo ?? (ltRow ? ltRow.lt : master ? master.lt : null), ltSrc = lm != null ? 'isian material' : lo != null ? 'isian kontrak' : master && master.ltDefault ? 'bawaan' : 'file MRP', hc = opt.contractPick ? (kp ? 'Yes' : 'No') : master ? master.hasContract : '';
+      const ltv = lm ?? lo ?? (master ? master.lt : null), ltSrc = lm != null ? 'isian material' : lo != null ? 'isian kontrak' : master && master.ltDefault ? 'bawaan' : 'file MRP', hc = opt.contractPick ? (kp ? 'Yes' : 'No') : master ? master.hasContract : '';
       if (opt.ospoMap) r = Object.assign({}, r, { ospo: opt.ospoMap.get(r.material + '|' + r.plant) || 0 });
       if (opt.mb25Map) r = Object.assign({}, r, { mb25: opt.mb25Map.get(r.material + '|' + r.plant) || 0 });
       const cat = r.cat || (master && master.cat) || '';
@@ -165,7 +162,7 @@
       const tk = calcTKO({ nowYM: opt.nowYM, endYM, usageAll, lt: ltv, hasContract: hc, cat, desc: r.desc, chem: opt.chemFn ? opt.chemFn(r.material) : false, histShort: !!wbData.histShort, stock, ospo: r.ospo, mb25: r.mb25, critical: opt.criticalSet ? opt.criticalSet.has(key) : false }, opt);
       ex.method = 'excel';
       const res = opt.method === 'excel' ? ex : tk;
-      out.set(key, Object.assign({ key, material: r.material, plant: r.plant, kimap: r.kimap, desc: r.desc, uom: r.uom, field: r.field, cat,
+      out.set(key, Object.assign({ key, material: r.material, plant: r.plant, desc: r.desc, uom: r.uom, field: r.field, cat,
         stock, ospo: r.ospo, mb25: r.mb25, oa: kp ? kp.doc : opt.contractPick ? '' : master ? master.oa : '', pic: kp ? kp.pic : master ? master.pic : '', sisaHari: kp ? kp.sisaHari : master ? master.sisaHari : null,
         contract: kp || null,
         hasContract: hc, excel: r.excel, usageAll, wk: wbData.wk || 'PEP', histShort: !!wbData.histShort, ltDefault: ltSrc === 'bawaan', ltSrc, alt: { excel: ex, tko: tk }, auto: !!r.auto, rutin: res.aging === 'FS' || res.aging === 'MD' }, res));
@@ -186,7 +183,7 @@
     const rows = new Map();
     const get = (mat, plant, desc, uom) => {
       const k = mat + '|' + plant; let r = rows.get(k);
-      if (!r) rows.set(k, (r = { material: mat, plant, kimap: '', desc: desc || '', uom: uom || '', field: '', cat: '', usage36: new Array(36).fill(0), usageAll: new Array(labels.length).fill(0), stock: 0, ospo: 0, mb25: 0, excel: {} }));
+      if (!r) rows.set(k, (r = { material: mat, plant, desc: desc || '', uom: uom || '', field: '', cat: '', usage36: new Array(36).fill(0), usageAll: new Array(labels.length).fill(0), stock: 0, ospo: 0, mb25: 0, excel: {} }));
       if (!r.desc && desc) r.desc = desc; if (!r.uom && uom) r.uom = uom; return r;
     };
     items.forEach((i) => { const r = get(i.material, i.plant, i.desc, i.uom); r.stock += (i.sohNormal != null ? i.sohNormal : i.soh) || 0; }); // stok ZNORMAL
@@ -199,7 +196,7 @@
     rows.forEach((r) => { if (lt.has(r.material)) return; const m = ltMaster && ltMaster.get(r.material);
       lt.set(r.material, m && m.lt != null ? { material: r.material, lt: m.lt, cat: '', hasContract: '', ltFrom: 'master' } : { material: r.material, lt: ltDefault, cat: '', hasContract: '', ltDefault: true }); });
     const span = dates.length ? Math.max(1, (dates[dates.length - 1] - dates[0]) / 86400000 / 30.44) : 1;
-    return { rows: [...rows.values()], lt, ltByKimap: new Map(), monthLabels: labels, window: [labels[0] || '-', labels[labels.length - 1] || '-'], wk, source: 'MB51',
+    return { rows: [...rows.values()], lt, monthLabels: labels, window: [labels[0] || '-', labels[labels.length - 1] || '-'], wk, source: 'MB51',
       monthsSpan: span, histShort: span < 12, usageMoves: use.length };
   }
 

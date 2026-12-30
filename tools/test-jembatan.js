@@ -1,0 +1,17 @@
+const assert = require('assert');
+const J = require('../js/jembatan.js');
+const L = 'K180900117', B = 'Z38046025900';
+const mv = (material, qty, o = {}) => Object.assign({ material, qty, mt: '309', matDoc: '1', year: '2026', plant: 'W105', uom: 'PCS' }, o);
+const pakai = mv(L, -400, { mt: '291', matDoc: '0' });
+const item = (material, soh) => ({ material, plant: 'W105', soh, sohNormal: soh, value: soh, byVal: { ZNORMAL: soh }, locs: [] });
+const raw = { mb51: { PEP: { moves: [pakai, mv(L, -2000), mv(B, 2000)] } }, mb52: { PEP: { items: [item(L, 5), item(B, 2000)] } } };
+const S = { raw, me2n: { lines: [], ospo: new Map([[L + '|W105', 3]]), lastPrice: new Map() }, me3n: { items: [{ material: L }], pick: new Map([[L, 1]]), pickWK: {} } };
+J.apply(S); J.apply(S);
+assert.strictEqual(pakai.material, B); assert.strictEqual(pakai.asli, L);
+assert.strictEqual(raw.mb52.PEP.items.length, 1); assert.strictEqual(raw.mb52.PEP.items[0].sohNormal, 2005);
+assert.strictEqual(S.me2n.ospo.get(B + '|W105'), 3);
+assert.strictEqual(S.me3n.items[0].material, B); assert.strictEqual(S.me3n.pick.get(B), 1);
+assert.strictEqual(J.teksLama(S, 'x ' + B), L);
+// 309 biasa (bukan lama -> baru) tidak boleh menggabungkan apa pun
+assert.strictEqual(J.pairs([mv('890000000001', -1), mv('890000000002', 1)]).size, 0);
+console.log('ok');

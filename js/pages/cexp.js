@@ -42,8 +42,8 @@
   };
   KX.contract = function (doc, tab, plant) {
     const d = S.me3n && S.me3n.docs.get(doc); if (!d) return;
-    const its = S.me3n.items.filter((i) => i.doc === doc), oaPrev = (S.kimap && S.kimap.oaOld.get(doc)) || [], oaNext = S.kimap && S.kimap.oaNew.get(doc), calls = S.me2n ? S.me2n.lines.filter((l) => (l.oa === doc || oaPrev.includes(l.oa)) && !l.deleted).sort((a, b) => (b.docDate || 0) - (a.docDate || 0)) : null, s = K_ST[kSt(d)];
-    const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || 'OA ' + doc)}</h2><div class="meta"><span class="mono">OA ${esc(doc)}</span>${oaPrev.length ? `<span class="uom-flag">menggantikan OA ${esc(oaPrev.join(', '))}</span>` : ''}${oaNext ? `<span class="uom-flag">diganti OA ${esc(oaNext)}</span>` : ''}${d.pic ? `<span>${esc(d.pic)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
+    const its = S.me3n.items.filter((i) => i.doc === doc), calls = S.me2n ? S.me2n.lines.filter((l) => l.oa === doc && !l.deleted).sort((a, b) => (b.docDate || 0) - (a.docDate || 0)) : null, s = K_ST[kSt(d)];
+    const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || 'OA ' + doc)}</h2><div class="meta"><span class="mono">OA ${esc(doc)}</span>${d.pic ? `<span>${esc(d.pic)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
       ${T.kpis([['Nilai kontrak', esc(money(d.target, d.currency)), dstr(d.start) + ' s.d. ' + dstr(d.end)], ['Terpakai', esc(money(d.released, d.currency)), fmt((1 - d.pctSisa) * 100, 0) + '%'], ['Sisa nilai', esc(money(d.sisa, d.currency)), fmt(d.pctSisa * 100, 0) + '%', d.pctSisa < 0.2 ? 'k-min' : ''], ['Sisa hari', d.sisaHari != null ? fmt(d.sisaHari, 0) : '–', 'sampai berakhir', d.sisaHari != null && d.sisaHari <= 90 ? 'k-low' : '']])}
       <div class="seg-bar"><span id="kdSeg"></span></div><div id="kdBody"></div>`, { wide: true, label: 'Kontrak ' + doc });
     // ---------- Simulasi Call RO: isi qty RO per material x plant, lihat sisa nilai kontrak dan stok sesudahnya ----------
@@ -67,8 +67,8 @@
       };
       // Sheet 1 = baris yang tampil; sheet 2 = ringkasan kontrak (nilai simulasi selalu semua plant)
       const xls = (list) => {
-        const rowsX = [['OA', 'Vendor', 'Item', 'Material', 'Deskripsi', 'UoM', 'Plant', 'Stok', 'Min', 'Max', 'To Order', 'OS PO/RO', 'Harga satuan', 'Mata uang', 'Qty RO', 'Nilai RO', 'Stok sesudah', 'Status sesudah', 'Kode SAP']]
-          .concat(list.map((x) => [doc, d.vendor || '', x.it.item, x.it.material, x.it.desc, x.it.uom, x.p, x.stock, x.r.min2, x.r.max2, x.r.toOrder || 0, x.r.ospo || 0, x.it.price || 0, cur, qty(x), val(x), after(x), MP.POS[MP.pos(after(x), x.r) || ''][0], x.it.kodeLama || x.it.material]));
+        const rowsX = [['OA', 'Vendor', 'Item', 'Material', 'Deskripsi', 'UoM', 'Plant', 'Stok', 'Min', 'Max', 'To Order', 'OS PO/RO', 'Harga satuan', 'Mata uang', 'Qty RO', 'Nilai RO', 'Stok sesudah', 'Status sesudah']]
+          .concat(list.map((x) => [doc, d.vendor || '', x.it.item, x.it.material, x.it.desc, x.it.uom, x.p, x.stock, x.r.min2, x.r.max2, x.r.toOrder || 0, x.r.ospo || 0, x.it.price || 0, cur, qty(x), val(x), after(x), MP.POS[MP.pos(after(x), x.r) || ''][0]]));
         const tot = rows.reduce((a, x) => a + val(x), 0);
         const info = [['OA', doc], ['Vendor', d.vendor || ''], ['Mata uang', cur], ['Nilai kontrak', d.target], ['Sisa nilai kontrak', d.sisa], ['Nilai RO simulasi (semua plant)', tot], ['Nilai RO baris yang diexport', list.reduce((a, x) => a + val(x), 0)], ['Sisa sesudah simulasi', d.sisa - tot], ['Sisa hari', d.sisaHari], []]
           .concat([['Plant', 'Nilai RO simulasi']], plants.map((p) => [p, rows.filter((x) => x.p === p).reduce((a, x) => a + val(x), 0)]), [[]],
@@ -85,7 +85,7 @@
           <div id="sKp"></div><div id="sWarn"></div>
           <div class="t-wrap simt"><table class="t"><colgroup>${[2.8, 0.7, 0.8, 1, 0.8, 0.8, 1.1, 1, 1.2, 0.9].map((w) => `<col style="width:${w * 7.8}%">`).join('')}</colgroup>
           <thead><tr><th>Material</th><th>Plant</th><th class="r">Stok</th><th class="r">Min – Max</th><th class="r">To Order</th><th class="r">OS PO/RO</th><th class="r">Harga satuan</th><th class="r">Qty RO</th><th class="r">Nilai RO</th><th class="r">Stok sesudah</th></tr></thead>
-          <tbody>${shown.length ? shown.map((x, n) => `<tr data-n="${n}"><td>${T.two(x.it.desc || x.it.material, x.it.material + ' · ' + (x.it.uom || '') + (x.it.kodeLama ? ' · SAP ' + x.it.kodeLama : ''), x.p)}</td><td>${esc(x.p)}</td><td class="r mx-${MP.pos(x.stock, x.r) || 'none'}">${fmt(x.stock)}</td><td class="r ref">${fmt(x.r.min2)} – ${fmt(x.r.max2)}</td><td class="r b">${x.r.toOrder > 0 ? fmt(x.r.toOrder) : ''}</td><td class="r">${x.r.ospo ? fmt(x.r.ospo) : ''}</td><td class="r">${x.it.price ? esc(money(x.it.price, cur)) : ''}</td>
+          <tbody>${shown.length ? shown.map((x, n) => `<tr data-n="${n}"><td>${T.two(x.it.desc || x.it.material, x.it.material + ' · ' + (x.it.uom || ''), x.p)}</td><td>${esc(x.p)}</td><td class="r mx-${MP.pos(x.stock, x.r) || 'none'}">${fmt(x.stock)}</td><td class="r ref">${fmt(x.r.min2)} – ${fmt(x.r.max2)}</td><td class="r b">${x.r.toOrder > 0 ? fmt(x.r.toOrder) : ''}</td><td class="r">${x.r.ospo ? fmt(x.r.ospo) : ''}</td><td class="r">${x.it.price ? esc(money(x.it.price, cur)) : ''}</td>
             <td class="r"><input class="sq" type="number" min="0" step="any" value="${qty(x) || ''}" placeholder="0" aria-label="Qty RO ${esc(x.it.material)} ${esc(x.p)}"></td><td class="r" data-v>${val(x) ? esc(money(val(x), cur)) : ''}</td><td class="r ${rowCls(x)}" data-a>${fmt(after(x))}</td></tr>`).join('') : '<tr><td class="empty" colspan="10">Tidak ada material kontrak ini yang dipantau MRP di plant terpilih.</td></tr>'}</tbody></table></div>
           <p class="muted small pad">Stok sesudah = stok + OS PO/RO + Qty RO. Qty awal = To Order dari MRP; ubah sesuai rencana. Ini hitungan saja, tidak membuat RO di SAP.</p>`;
         UI.seg(box.querySelector('#sSeg'), [['', 'Semua plant']].concat(plants.map((p) => [p, p])), SIM.plant, (v) => { SIM.plant = v; store.set('simRO2', all); draw(); });
@@ -111,7 +111,7 @@
         const inp = (key, val, label) => `<input class="sq" type="number" min="0" step="any" data-lt="${esc(key)}" value="${val ?? ''}" placeholder="–" aria-label="${esc(label)}">`;
         box.innerHTML = `<div class="seg-bar"><label class="chk">LT kontrak ini (bulan) ${inp('', set.oa[doc], 'LT kontrak (bulan)')}</label><span class="muted small">Dipakai MRP: isian material, lalu isian kontrak, lalu file MRP. Tersimpan di browser ini.</span></div><div></div>`;
         const tb = box.lastElementChild;
-        T.table(tb, { rows: its, pageSize: 10, name: 'OA_' + doc + '_Item', onRow: (i) => i.material && MP.detail(i.material), cols: [{ label: 'Item', w: 0.6, get: (i) => i.item }, { label: 'Material', w: 3, get: (i) => i.desc, html: (i) => T.two(i.desc, i.material + ' · ' + (i.uom || '')) }, ...T.sap(its),
+        T.table(tb, { rows: its, pageSize: 10, name: 'OA_' + doc + '_Item', onRow: (i) => i.material && MP.detail(i.material), cols: [{ label: 'Item', w: 0.6, get: (i) => i.item }, { label: 'Material', w: 3, get: (i) => i.desc, html: (i) => T.two(i.desc, i.material + ' · ' + (i.uom || '')) },
         { label: 'LT isian (bln)', type: 'num', w: 1, get: (i) => set.mat[i.material], html: (i) => (i.material ? inp(i.material, set.mat[i.material], 'LT ' + i.material) : ''), onCell: () => {} }, { label: 'LT dipakai', w: 1.2, get: (i) => used(i.material), html: (i) => `<span data-ltu="${esc(i.material)}">${esc(used(i.material))}</span>` },
         { label: 'Harga', type: 'num', w: 1.1, get: (i) => i.price, html: (i) => esc(money(i.price, d.currency)) }, { label: 'Target qty', type: 'num', w: 0.9, get: (i) => i.targetQty }, { label: 'Terpakai', type: 'num', w: 0.9, get: (i) => i.releasedQty }, { label: 'Sisa qty', type: 'num', w: 0.9, get: (i) => i.openQty }] });
         box.onchange = (e) => { const el = e.target.closest('input[data-lt]'); if (!el) return;
@@ -121,7 +121,7 @@
       }
       else if (!calls) box.innerHTML = '<div class="hint">Butuh file ME2N untuk melihat PO/RO dari kontrak ini.</div>';
       else T.table(box, { rows: calls, pageSize: 10, name: 'OA_' + doc + '_PO_RO', onRow: (l) => l.material && MP.detail(l.material, l.plant), cols: [{ label: 'Tgl dokumen', type: 'date', w: 0.9, get: (l) => l.docDate }, { label: 'Dokumen', w: 1.1, get: (l) => l.doc + '/' + l.item },
-        { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Material', w: 2.6, get: (l) => l.desc, html: (l) => T.two(l.desc, l.material, l.plant) }, ...T.sap(calls), { label: 'Nilai', type: 'num', w: 1.1, get: (l) => l.value, html: (l) => esc(money(l.value, l.currency)) }, { label: 'Sisa kirim', type: 'num', w: 0.8, get: (l) => l.openQty },
+        { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Material', w: 2.6, get: (l) => l.desc, html: (l) => T.two(l.desc, l.material, l.plant) }, { label: 'Nilai', type: 'num', w: 1.1, get: (l) => l.value, html: (l) => esc(money(l.value, l.currency)) }, { label: 'Sisa kirim', type: 'num', w: 0.8, get: (l) => l.openQty },
         { label: 'Status', type: 'status', w: 1, get: (l) => PO_ST[poSt(l)][0], html: (l) => T.pill(...PO_ST[poSt(l)]) }] });
     };
     show(tab || 'item', plant);
@@ -161,7 +161,7 @@
     const body = UI.drawer(`<div class="mhead"><h2>${esc(d.vendor || d.doc)}</h2><div class="meta"><span class="mono">${esc(d.type || 'PO')} ${esc(d.doc)}</span>${d.docDate ? `<span>${esc(dstr(d.docDate))}</span>` : ''}${d.oa ? `<span>OA ${esc(d.oa)}</span>` : ''}${T.pill(s[0], s[1])}</div></div>
       ${stepper(d)}${T.kpis([['Nilai', esc(money(d.value, d.currency)), fmt(d.lines.length, 0) + ' item'], ['Diterima', Math.round(d.pct * 100) + '%', 'dari nilai'], ['Jatuh tempo', d.due ? esc(dstr(d.due)) : '–', d.late ? 'terlambat ' + fmt(d.late, 0) + ' hari' : '', d.late ? 'k-low' : '']])}
       <div id="pod"></div>`, { wide: true, label: 'PO ' + d.doc });
-    T.table(body.querySelector('#pod'), { rows: d.lines, pageSize: 15, name: 'PO_' + d.doc, onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Item', w: 0.5, get: (l) => l.item }, { label: 'Material', w: 3, get: (l) => l.desc, html: (l) => T.two(l.desc || l.material, l.material + ' · ' + (l.uom || ''), l.plant) }, ...T.sap(d.lines),
+    T.table(body.querySelector('#pod'), { rows: d.lines, pageSize: 15, name: 'PO_' + d.doc, onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Item', w: 0.5, get: (l) => l.item }, { label: 'Material', w: 3, get: (l) => l.desc, html: (l) => T.two(l.desc || l.material, l.material + ' · ' + (l.uom || ''), l.plant) },
       { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Jatuh tempo', type: 'date', w: 1, get: (l) => l.delivery }, { label: 'Qty', type: 'num', w: 0.7, get: (l) => l.qty }, { label: 'Sisa', type: 'num', w: 0.7, get: (l) => l.openQty }, { label: 'Nilai', type: 'num', w: 1.1, get: (l) => l.value, html: (l) => esc(money(l.value, l.currency)) },
       { label: 'Status', type: 'status', w: 1, get: (l) => PO_ST[poSt(l)][0], html: (l) => T.pill(...PO_ST[poSt(l)]) }] });
   };
@@ -201,9 +201,9 @@
       const rows = picked.sort((a, b) => (dOf(a) || 0) - (dOf(b) || 0));
       const stCol = { label: 'Status', type: 'status', w: 1.1, get: (l) => ST[stOf(l)][0], html: (l) => T.pill(...ST[stOf(l)]) }, mat = { label: 'Material', w: 2.8, get: (l) => l.desc, html: (l) => T.two(l.desc || l.material, l.material, l.plant) };
       T.table($('tb'), isPO
-        ? { rows, name: 'PO_RO', empty: 'Tidak ada PO/RO pada filter ini.', onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Dokumen', w: 1.2, get: (l) => l.doc + '/' + l.item, html: (l) => T.two(l.doc + '/' + l.item, l.type) }, mat, ...T.sap(rows),
+        ? { rows, name: 'PO_RO', empty: 'Tidak ada PO/RO pada filter ini.', onRow: (l) => l.material && MP.detail(l.material, l.plant, { tab: 'po' }), cols: [{ label: 'Dokumen', w: 1.2, get: (l) => l.doc + '/' + l.item, html: (l) => T.two(l.doc + '/' + l.item, l.type) }, mat,
           { label: 'Vendor', w: 2, get: (l) => l.vendor }, { label: 'Plant', w: 0.6, get: (l) => l.plant }, { label: 'Jatuh tempo', type: 'date', w: 0.9, get: (l) => l.delivery }, { label: 'Sisa', type: 'num', w: 0.7, get: (l) => l.openQty }, stCol] }
-        : { rows, name: 'Reservasi', empty: 'Tidak ada reservasi pada filter ini.', onRow: (l) => KX.resv(l), cols: [{ label: 'Reservasi', w: 1.1, get: (l) => l.resv + '/' + l.item }, mat, ...T.sap(rows), { label: 'Plant', w: 0.6, get: (l) => l.plant },
+        : { rows, name: 'Reservasi', empty: 'Tidak ada reservasi pada filter ini.', onRow: (l) => KX.resv(l), cols: [{ label: 'Reservasi', w: 1.1, get: (l) => l.resv + '/' + l.item }, mat, { label: 'Plant', w: 0.6, get: (l) => l.plant },
           { label: 'Tgl butuh', type: 'date', w: 0.9, get: (l) => l.reqDate }, { label: 'Sisa', type: 'num', w: 0.7, get: (l) => (resvOpen(l) ? l.diff : 0) }, { label: 'Penerima', w: 1.8, get: (l) => l.recipient || l.costCenter || l.wbs || '' }, stCol] });
     };
     T.filters($('fb'), { q: isPO ? 'Cari nomor PO/RO, vendor, atau nama barang. Contoh: 4500012345, bearing' : 'Cari nomor reservasi, penerima, atau nama barang', materials: src.map((l) => [l.material, l.desc]), plants: [...new Set(src.map((l) => l.plant))].filter((p) => G.zonaOk(p)).sort(), dates: true,

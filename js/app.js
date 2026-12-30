@@ -32,7 +32,7 @@ const MENU = [
   ]],
   ['Performance & Reporting', [['gudang', 'Analisis Warehouse', 'gauge']]], // Deadstock & BAU masih disembunyikan (optim.js)
   ['Governance', [['aturan', 'Dokumen Aturan', 'book']]],
-  ['Data', [['data', 'Sumber Data', 'db'], ['padanan', 'Padanan KIMAP', 'list'], ['migrasi', 'Migrasi KIMAP', 'list']]],
+  ['Data', [['data', 'Sumber Data', 'db']]],
   ['Bantuan', [['pengaturan', 'Pengaturan', 'gear']]],
 ];
 // route lama (bookmark) -> route pengganti; opsi tab diset lewat fungsi
@@ -65,7 +65,7 @@ async function startSession(user, role, key, raw) {
   await Cache.init(raw);
   const data = await Vault.decryptJSON(key, await (await fetch('data/data.enc.json', { cache: 'no-store' })).json());
   S = { role, data, user, mb52: null, mrpWB: null, mrpRes: null, mrp: null,
-    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3, useRes: true }, store.get('settings') || {}), kimapPilih: store.get('kimapPilih') || [], mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
+    mrpPlants: new Set(store.get('mrpPlants') || DEFAULT_MRP_PLANTS), set: Object.assign({ lang: 'id', method: 'tko', tko: {}, kurs: 18150, zona: {}, wkCur: { PEP: 'IDR', PHE: 'USD' }, pheLT: 3, useRes: true }, store.get('settings') || {}), mrpWK: store.get('mrpWK') || 'PEP', cur: store.get('cur') === 'USD' ? 'USD' : 'IDR', src: {}, raw: {}, dash: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set(), open: new Set() }, gd: { cur: 'IDR', wh: new Set(), zona: new Set(), wk: new Set() }, cariView: store.get('cariView') || 'matriks', cariWK: store.get('cariWK') || 'all', kView: store.get('kView') || 'kartu' };
   I18N.set(S.set.lang); $('login').hidden = true; $('app').hidden = false;
   $('whoName').textContent = S.user; $('whoRole').textContent = role; $('avatar').textContent = S.user[0].toUpperCase();
   buildNav(); route(); initFolder();
@@ -134,12 +134,10 @@ function route() {
 
 // ---------- Hitung ulang semua (MB52 + MRP + pengaturan) ----------
 // MRP per WK dihitung dari MB52 + MB51 (tarikan SAP); file MRP hanya sumber lead time
-// Pilihan penggabungan KIMAP dari pop-up material (browser ini saja): bangun ulang peta lalu hitung ulang
 window.ltSimpan = (set) => { store.set('ltSet', set); recompute(); }; // LT isian dari halaman Kontrak (browser ini saja)
-window.kimapSetPilih = (list) => { S.kimapPilih = list; store.set('kimapPilih', list); if (S.kimapRaw) S.kimap = KM.build(S.kimapRaw, list); recompute(); };
 function recompute() {
-  KM.apply(S); // KIMAP lama -> baru, sebelum semua hitungan (aman diulang)
   S.ver = (S.ver || 0) + 1;
+  Jembatan.apply(S); // kode KIMAP lama -> baru (309), sebelum semua hitungan
   // stok MRP = unrestricted ZNORMAL (valuation type lain dan in transit tidak dihitung)
   const stockMap = S.mb52 ? new Map(S.mb52.items.map((i) => [i.material + '|' + i.plant, i.sohNormal != null ? i.sohNormal : i.soh])) : null;
   const pickOf = (wk) => (S.me3n ? (S.me3n.pickWK && S.me3n.pickWK[wk]) || new Map() : null);
@@ -304,7 +302,7 @@ async function loadSAP(k, file) {
   const wk = wkOfFile(file.name);
   S.raw[k] = S.raw[k] || {};
   if (k === 'mb51') { // MB51 boleh banyak file per client (upload berkala): digabung, baris dobel dibuang
-    const F = (S.mb51Files = S.mb51Files || {}); F[wk] = F[wk] || new Map(); F[wk].forEach((a) => a.forEach((m) => KM.remap(m, null, {}))); /* kode asli dulu, supaya baris dobel tetap terbaca */ F[wk].set(file.name, (await parseFile('mb51', file, PARSE.mb51)).moves);
+    const F = (S.mb51Files = S.mb51Files || {}); F[wk] = F[wk] || new Map(); F[wk].set(file.name, (await parseFile('mb51', file, PARSE.mb51)).moves);
     S.raw.mb51[wk] = Trace.mergeMB51([...F[wk].values()]);
   } else S.raw[k][wk] = await parseFile(k, file, PARSE[k]);
   S[k] = MERGE[k](byWK(S.raw[k]));
@@ -316,9 +314,8 @@ async function loadSAP(k, file) {
   if (k === 'mb52') { S.plantWK = new Map(); S.mb52.items.forEach((i) => S.plantWK.set(i.plant, i.wk)); }
 }
 const loadMB52 = (f) => loadSAP('mb52', f), loadME3N = (f) => loadSAP('me3n', f), loadME2N = (f) => loadSAP('me2n', f), loadMB51 = (f) => loadSAP('mb51', f), loadMB25 = (f) => loadSAP('mb25', f);
-async function loadPeta(file) { S.kimapRaw = await parseFile('peta', file, (b) => KM.parse(XLSX, b)); S.kimap = KM.build(S.kimapRaw, S.kimapPilih); srcMark('peta', file, 'PEP'); }
 async function loadDS(file) { S.ds = await parseFile('ds', file, (b) => DS.parseDS(XLSX, b)); S.ver = (S.ver || 0) + 1; srcMark('ds', file); }
-async function loadMRP(file) { S.mrpWB = await parseFile('mrplt', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
+async function loadMRP(file) { S.mrpWB = await parseFile('mrplt2', file, (b) => MRP.parseWorkbook(XLSX, b)); S.mrpName = file.name; srcMark('mrp', file, 'PEP'); }
 function srcMark(k, file, wk = '') { S.src[k] = S.src[k] || {}; const key = k === 'mb51' ? wk + '|' + file.name : wk || '-'; S.src[k][key] = { name: file.name, at: new Date(), wk }; }
 const wkOfPlant = (p) => (S.plantWK && S.plantWK.get(p)) || (Master.PHE_PLANT[p] ? 'PHE' : DEFAULT_ZONA[p] ? 'PEP' : '');
 const stockCur = (p) => ((S.set.wkCur || {})[wkOfPlant(p)] || 'IDR');
@@ -356,7 +353,6 @@ async function loadPicked(picked) {
   }
   const c = Folder.classify(files.map((f) => ({ name: f.name, file: f })));
   const jobs = [];
-  if (c.peta) jobs.push([c.peta, loadPeta]);
   ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (c[k] || []).forEach((f) => jobs.push([f, (x) => loadSAP(k, x)])));
   if (c.mrp) jobs.push([c.mrp, loadMRP]); if (c.ds) jobs.push([c.ds, loadDS]);
   for (const [f, fn] of jobs) { await tick(); try { await fn(f.file); done.push(f.name); } catch (e) { bad.push(f.name + ' (' + e.message + ')'); } }
@@ -370,10 +366,9 @@ async function loadFolder(h) {
   const log = []; loadStat.hit = loadStat.read = 0; Cache.resetUsed(); const t0 = performance.now();
   try {
     const c = Folder.classify(await Folder.listExcel(h));
-    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; S.kimap = null; S.kimapRaw = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
+    S.raw = {}; S.src = {}; S.mb51Files = {}; S.rawFiles = {}; S.ds = null; ['mb52', 'me3n', 'me2n', 'mb51', 'mb25'].forEach((k) => (S[k] = null));
     for (const k of ['mb52', 'me3n', 'me2n', 'mb51', 'mb25']) for (const f of c[k] || []) { await tick(); await loadSAP(k, f.file); log.push(f.name); }
     if (c.mrp) { await tick(); await loadMRP(c.mrp.file); log.push(c.mrp.name); }
-    if (c.peta) { await tick(); try { await loadPeta(c.peta.file); log.push(c.peta.name); } catch (e) { log.push('Gagal: ' + c.peta.name + ' (' + e.message + ')'); } }
     if (c.ds) { await tick(); try { await loadDS(c.ds.file); log.push(c.ds.name); } catch (e) { log.push('Gagal: ' + c.ds.name + ' (' + e.message + ')'); } }
     if (c.regulasi) { S.regulasi = { name: c.regulasi.name, text: await c.regulasi.file.text() }; log.push(c.regulasi.name); }
     recompute(); route();
@@ -388,7 +383,7 @@ async function loadFolder(h) {
 const expand = (q) => q.toLowerCase().split(/\s+/).filter(Boolean).map((x) => S.data.synonyms.find((s) => s.includes(x)) || [x]);
 const hit = (text, groups) => groups.every((g) => g.some((t) => text.toLowerCase().includes(t)));
 let timer; const debounce = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 200); };
-const SRC_LABEL = { ds: 'DS', mb52: 'MB52', mrp: 'MRP', me3n: 'ME3N', me2n: 'ME2N', mb51: 'MB51', mb25: 'MB25', peta: 'Peta KIMAP' };
+const SRC_LABEL = { ds: 'DS', mb52: 'MB52', mrp: 'MRP', me3n: 'ME3N', me2n: 'ME2N', mb51: 'MB51', mb25: 'MB25' };
 const srcFiles = (k) => (S.src[k] ? Object.values(S.src[k]) : []);
 // teks panjang diringkas: kalimat pertama tampil, teks lengkap di ikon ⓘ (tooltip)
 const infoI = (full) => `<span class="info-i" tabindex="0" title="${esc(UI.strip(full))}" aria-label="${esc(UI.strip(full))}">ⓘ</span>`;
