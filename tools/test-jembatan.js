@@ -14,4 +14,18 @@ assert.strictEqual(S.me3n.items[0].material, B); assert.strictEqual(S.me3n.pick.
 assert.strictEqual(J.teksLama(S, 'x ' + B), L);
 // 309 biasa (bukan lama -> baru) tidak boleh menggabungkan apa pun
 assert.strictEqual(J.pairs([mv('890000000001', -1), mv('890000000002', 1)]).size, 0);
+// plant tanpa 309: stok nol ikut digabung, masih ada stok tidak, tujuan beda antar plant tidak
+const nol = mv(L, -1, { mt: '291', plant: 'W803' }), sisa = mv(L, -1, { mt: '291', plant: 'W809' });
+const S2 = { raw: { mb51: { PEP: { moves: [mv(L, -2), mv(B, 2), nol, sisa] } }, mb52: { PEP: { items: [{ material: L, plant: 'W809', soh: 10 }] } } } };
+J.apply(S2); J.apply(S2);
+assert.strictEqual(nol.material, B); assert.strictEqual(nol.asli, L); assert.deepStrictEqual(nol.lama, [L]);
+assert.strictEqual(sisa.material, L);
+const beda = mv(L, -1, { mt: '291', plant: 'W803' });
+J.apply({ raw: { mb51: { PEP: { moves: [mv(L, -2), mv(B, 2), mv(L, -1, { matDoc: '2', plant: 'W101' }), mv('890000000001', 1, { matDoc: '2', plant: 'W101' }), beda] } }, mb52: { PEP: { items: [] } } } });
+assert.strictEqual(beda.material, L);
+// posting balik: pasangan yang dibatalkan tidak dipakai, posting ulang ke kode lain yang menang
+const C2 = '890000000001', balik = [mv(L, 5, { mt: '310', matDoc: '2' }), mv(B, -5, { mt: '310', matDoc: '2' })];
+assert.strictEqual(J.pairs([mv(L, -5), mv(B, 5), ...balik]).size, 0);
+assert.strictEqual(balik[0].jembatan, true);
+assert.strictEqual(J.pairs([mv(L, -5), mv(B, 5), ...balik, mv(L, -5, { matDoc: '3' }), mv(C2, 5, { matDoc: '3' })]).get('W105|' + L).baru, C2);
 console.log('ok');

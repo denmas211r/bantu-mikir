@@ -5,21 +5,31 @@
   const asal = (m) => m.asli || m.material;
 
   // Baris 309 cut-over: kode lama keluar, kode baru masuk, dokumen + plant + qty + satuan sama.
-  // Kedua baris ditandai m.jembatan supaya deadstock tidak menghitungnya sebagai pemakaian.
+  // Posting balik (310, atau 309 baru -> lama) mengurangi pasangan; yang habis dibatalkan tidak dijembatani.
+  // Semua baris yang cocok ditandai m.jembatan supaya deadstock tidak menghitungnya sebagai pemakaian.
   function pairs(moves) {
     const docs = new Map();
-    moves.forEach((m) => { if (m.mt !== '309') return; const k = m.matDoc + '|' + m.year + '|' + m.plant; (docs.get(k) || docs.set(k, []).get(k)).push(m); });
-    const best = new Map(); // plant|lama -> { baru, qty }
+    moves.forEach((m) => { if (m.mt !== '309' && m.mt !== '310') return; const k = m.matDoc + '|' + m.year + '|' + m.plant; (docs.get(k) || docs.set(k, []).get(k)).push(m); });
+    const net = new Map(); // plant|lama|baru -> qty bersih
     docs.forEach((a) => {
-      const out = a.filter((m) => m.qty < 0 && OLD.test(asal(m))), inn = a.filter((m) => m.qty > 0 && BARU.test(asal(m))), used = new Set();
-      const cocok = (o, n) => n && !used.has(n) && Math.abs(n.qty + o.qty) < 1e-6 && n.uom === o.uom;
-      out.forEach((o, i) => {
-        const n = cocok(o, inn[i]) ? inn[i] : inn.find((x) => cocok(o, x));
+      const keluar = a.filter((m) => m.qty < 0), masuk = a.filter((m) => m.qty > 0), used = new Set();
+      const jenis = (o, n) => (OLD.test(asal(o)) && BARU.test(asal(n)) ? 1 : BARU.test(asal(o)) && OLD.test(asal(n)) ? -1 : 0);
+      const cocok = (o, n) => n && !used.has(n) && jenis(o, n) && Math.abs(n.qty + o.qty) < 1e-6 && n.uom === o.uom;
+      keluar.forEach((o, i) => {
+        const n = cocok(o, masuk[i]) ? masuk[i] : masuk.find((x) => cocok(o, x));
         if (!n) return;
         used.add(n); o.jembatan = n.jembatan = true;
-        const k = o.plant + '|' + asal(o), q = best.get(k);
-        if (!q || n.qty > q.qty) best.set(k, { baru: asal(n), qty: n.qty }); // shortcut: satu lama ke banyak baru dipilih qty terbesar, sampai ada aturan pemecahan
+        const arah = jenis(o, n), [lama, baru] = arah > 0 ? [o, n] : [n, o], k = o.plant + '|' + asal(lama) + '|' + asal(baru);
+        net.set(k, (net.get(k) || 0) + arah * n.qty);
       });
+    });
+    const best = new Map(); // plant|lama -> { baru, qty }
+    const tujuan = (best.tujuan = new Map()); // lama -> semua kode baru dari semua plant
+    net.forEach((qty, key) => {
+      if (!(qty > 1e-6)) return;
+      const [plant, lama, baru] = key.split('|'), k = plant + '|' + lama, q = best.get(k);
+      (tujuan.get(lama) || tujuan.set(lama, new Set()).get(lama)).add(baru);
+      if (!q || qty > q.qty) best.set(k, { baru, qty }); // shortcut: satu lama ke banyak baru dipilih qty terbesar, sampai ada aturan pemecahan
     });
     return best;
   }
@@ -46,6 +56,19 @@
     map.delete(k); map.set(n, map.has(n) ? gabung(map.get(n), v) : v);
   });
 
+  // Plant tanpa 309 dan stok kode lamanya nol: histori ikut pasangan plant lain, hanya bila semua 309 sepakat satu kode baru.
+  // Hanya gerakan MB51; stok, reservasi, PO, dan kontrak tetap per plant. Tanpa MB52 stok tidak diketahui, jadi dilewati.
+  function historiStokNol(S, best) {
+    Object.entries((S.raw && S.raw.mb51) || {}).forEach(([wk, p]) => {
+      const stok = S.raw.mb52 && S.raw.mb52[wk]; if (!stok) return;
+      const ada = new Set(stok.items.filter((i) => i.soh || i.transit).map((i) => i.plant + '|' + asal(i)));
+      p.moves.forEach((m) => {
+        const t = best.tujuan.get(m.material);
+        if (t && t.size === 1 && !ada.has(m.plant + '|' + m.material)) ganti(m, [...t][0]);
+      });
+    });
+  }
+
   function apply(S) {
     const moves = [];
     Object.values((S.raw && S.raw.mb51) || {}).forEach((p) => p.moves.forEach((m) => moves.push(m)));
@@ -61,6 +84,7 @@
     if (!best.size) return;
     const baris = (list) => (list || []).forEach((x) => { const n = ke(x.material, x.plant); if (n) ganti(x, n); });
     baris(moves);
+    historiStokNol(S, best);
     moves.forEach((m) => { const l = lama.get(m.material); if (l) m.lama = l; });
     Object.values((S.raw && S.raw.mb52) || {}).forEach((p) => { p.items = lebur(p.items, ke); });
     if (S.mb52) S.mb52.items = lebur(S.mb52.items, ke);
