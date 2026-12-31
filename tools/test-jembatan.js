@@ -20,6 +20,7 @@ const S2 = { raw: { mb51: { PEP: { moves: [mv(L, -2), mv(B, 2), nol, sisa] } }, 
 J.apply(S2); J.apply(S2);
 assert.strictEqual(nol.material, B); assert.strictEqual(nol.asli, L); assert.deepStrictEqual(nol.lama, [L]);
 assert.strictEqual(sisa.material, L);
+assert.strictEqual(nol.asumsi, 'W105'); assert.ok(!sisa.asumsi);
 const beda = mv(L, -1, { mt: '291', plant: 'W803' });
 J.apply({ raw: { mb51: { PEP: { moves: [mv(L, -2), mv(B, 2), mv(L, -1, { matDoc: '2', plant: 'W101' }), mv('890000000001', 1, { matDoc: '2', plant: 'W101' }), beda] } }, mb52: { PEP: { items: [] } } } });
 assert.strictEqual(beda.material, L);

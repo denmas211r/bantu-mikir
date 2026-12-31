@@ -64,7 +64,10 @@
       const ada = new Set(stok.items.filter((i) => i.soh || i.transit).map((i) => i.plant + '|' + asal(i)));
       p.moves.forEach((m) => {
         const t = best.tujuan.get(m.material);
-        if (t && t.size === 1 && !ada.has(m.plant + '|' + m.material)) ganti(m, [...t][0]);
+        if (!t || t.size !== 1 || ada.has(m.plant + '|' + m.material)) return;
+        const dari = [...best].filter(([k, v]) => k.endsWith('|' + m.material) && v.baru === [...t][0]).map(([k]) => k.split('|')[0]);
+        m.asumsi = dari.sort().join(', '); // plant sumber pasangan, ditampilkan sebagai tanda asumsi
+        ganti(m, [...t][0]);
       });
     });
   }

@@ -116,9 +116,11 @@
       const box = body.querySelector('#mdBody');
       const tbl = (spec, list, name, extra = {}) => { if (!list.length) { box.innerHTML = '<p class="muted pad">Tidak ada data.</p>'; return; }
         if (list.some((r) => r.asli)) spec = [spec[0], ['Kode SAP', (r) => r.asli || r.material], ...spec.slice(1)]; // baris gabungan KIMAP: tunjukkan kode asli di SAP
+        if (list.some((r) => r.asumsi)) spec = [...spec.slice(0, 2), ['Dasar gabung', (r) => (r.asumsi ? 'Asumsi: 309 di ' + r.asumsi : r.asli ? '309 di plant ini' : '')], ...spec.slice(2)];
         const cols = spec.map(([label, get]) => { const v = list.map(get).find((x) => x != null && x !== ''), f = extra.cls && extra.cls[label];
           return { label, get, type: v instanceof Date ? 'date' : typeof v === 'number' ? 'num' : 'text', w: /Kode asal/.test(label) ? 2.4 : /Deskripsi|Vendor|Keterangan|Teks|Penerima|Lokasi/.test(label) ? 2 : 1, cls: f ? (r) => f(get(r), r) : undefined }; });
-        T.table(box, { cols, rows: list, name: mat + '_' + name, pageSize: extra.pageSize || 10, onRow: extra.onRow }); };
+        T.table(box, { cols, rows: list, name: mat + '_' + name, pageSize: extra.pageSize || 10, onRow: extra.onRow });
+        if (list.some((r) => r.asumsi)) box.insertAdjacentHTML('afterbegin', '<p class="muted small pad">Asumsi: plant ini tidak punya posting 309 dan stok kode lamanya nol, jadi histori mengikuti pasangan 309 dari plant lain.</p>'); };
       const t = F.tab;
       if (t === 'stok') tbl([['Plant', (i) => i.plant], ['Zona', (i) => zonaOf(i.plant)], ['Unrestricted', (i) => nrm(i)], ['Val. type lain', (i) => i.soh - nrm(i) || null], ['In transit', (i) => i.transit || null], ['Nilai', (i) => i.value], ['Mata uang', (i) => stockCur(i.plant)],
         ['Lokasi', (i) => uniq(i.locs.map((l) => l.sloc)).join(', ')]], its, 'Stok');
